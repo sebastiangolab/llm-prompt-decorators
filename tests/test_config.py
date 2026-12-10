@@ -4,8 +4,11 @@ from prompt_decorators.config import (
     Config,
     ConfigError,
     Decorator,
+    add_decorator,
     default_decorators_path,
+    ensure_user_file,
     load_config,
+    save_config,
 )
 
 EXPECTED_NAMES = ["oneline", "short", "tldr", "deep", "bullets", "steps", "table",
@@ -50,3 +53,54 @@ def test_load_config_rejects_invalid_files(tmp_path, content):
 def test_load_config_missing_file_raises_config_error(tmp_path):
     with pytest.raises(ConfigError):
         load_config(tmp_path / "nope.json")
+
+
+def test_ensure_user_file_copies_default_on_first_run(tmp_path):
+    user_dir = tmp_path / "Application Support" / "PromptDecorators"
+    path = ensure_user_file(user_dir)
+    assert path == user_dir / "decorators.json"
+    assert load_config(path) == load_config(default_decorators_path())
+
+
+def test_ensure_user_file_never_overwrites_existing(tmp_path):
+    (tmp_path / "decorators.json").write_text('{"prefix": "#", "decorators": {}}', encoding="utf-8")
+    path = ensure_user_file(tmp_path)
+    assert load_config(path).prefix == "#"
+
+
+def test_corrupted_user_file_is_reported_not_replaced(tmp_path):
+    (tmp_path / "decorators.json").write_text("{broken", encoding="utf-8")
+    path = ensure_user_file(tmp_path)
+    with pytest.raises(ConfigError):
+        load_config(path)
+    assert path.read_text(encoding="utf-8") == "{broken"
+
+
+def test_save_and_reload_round_trip_keeps_unicode_readable(tmp_path):
+    cfg = Config(prefix="!", decorators={"pl": Decorator("Po polsku 🇵🇱", "Odpowiedz zwięźle, łącznie z przykładem.")})
+    path = tmp_path / "decorators.json"
+    save_config(cfg, path)
+    assert load_config(path) == cfg
+    text = path.read_text(encoding="utf-8")
+    assert "zwięźle" in text and "\\u" not in text
+
+
+def test_add_decorator_normalises_and_appends():
+    cfg = Config(prefix="!", decorators={"short": Decorator("d", "Be short.")})
+    new = add_decorator(cfg, "  Haiku ", "Haiku form", "  Answer as a haiku.  ")
+    assert list(new.decorators) == ["short", "haiku"]
+    assert new.decorators["haiku"] == Decorator("Haiku form", "Answer as a haiku.")
+    assert "haiku" not in cfg.decorators
+
+
+@pytest.mark.parametrize("name,instruction", [
+    ("short", "dup"),
+    ("has space", "x"),
+    ("!bang", "x"),
+    ("", "x"),
+    ("ok", "   "),
+])
+def test_add_decorator_rejects_invalid(name, instruction):
+    cfg = Config(prefix="!", decorators={"short": Decorator("d", "Be short.")})
+    with pytest.raises(ValueError):
+        add_decorator(cfg, name, "desc", instruction)

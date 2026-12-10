@@ -3,8 +3,16 @@
 from __future__ import annotations
 
 import json
+import os
+import re
+import shutil
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+
+USER_DATA_DIR = Path.home() / "Library" / "Application Support" / "PromptDecorators"
+USER_FILE_NAME = "decorators.json"
+_NAME_RE = re.compile(r"^[a-z0-9_-]+$")
 
 
 class ConfigError(Exception):
@@ -64,3 +72,48 @@ def _parse(data: object) -> Config:
             raise ValueError(f'decorator "{name}" needs a non-empty "instruction"')
         decorators[name] = Decorator(description, instruction)
     return Config(prefix, decorators)
+
+
+def ensure_user_file(user_dir: Path = USER_DATA_DIR, default_path: Path | None = None) -> Path:
+    """Return the user's decorators file, copying the defaults there on first run only."""
+    path = user_dir / USER_FILE_NAME
+    if not path.exists():
+        user_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(default_path or default_decorators_path(), path)
+    return path
+
+
+def save_config(config: Config, path: Path) -> None:
+    """Write the config as readable UTF-8 JSON, atomically (temp file + rename)."""
+    data = {
+        "prefix": config.prefix,
+        "decorators": {
+            name: {"description": d.description, "instruction": d.instruction}
+            for name, d in config.decorators.items()
+        },
+    }
+    text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".decorators-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def add_decorator(config: Config, name: str, description: str, instruction: str) -> Config:
+    """Return a new Config with one more decorator; raise ValueError with a readable message."""
+    name = name.strip().lower()
+    instruction = instruction.strip()
+    if not _NAME_RE.match(name):
+        raise ValueError(
+            "Name may only contain lowercase letters, digits, '-' and '_' "
+            f"(without the {config.prefix} prefix)."
+        )
+    if name in config.decorators:
+        raise ValueError(f'A decorator named "{name}" already exists.')
+    if not instruction:
+        raise ValueError("Instruction must not be empty.")
+    return Config(config.prefix, {**config.decorators, name: Decorator(description.strip(), instruction)})
