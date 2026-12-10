@@ -76,10 +76,34 @@ class _MenuTarget(NSObject):
         self.owner.update_menu()
 
 
+def install_edit_menu(app) -> None:
+    """Give the app a (never shown) main menu with an Edit menu.
+
+    Without one, Cmd+X/C/V/A/Z do nothing in our text fields: those shortcuts are
+    key equivalents of Edit menu items, sent to the first responder (nil target).
+    """
+    edit = NSMenu.alloc().initWithTitle_("Edit")
+    for title, action, key in (("Undo", "undo:", "z"), ("Redo", "redo:", "Z"),
+                               ("Cut", "cut:", "x"), ("Copy", "copy:", "c"),
+                               ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")):
+        edit.addItem_(NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(title, action, key))
+    holder = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Edit", None, "")
+    holder.setSubmenu_(edit)
+    main = NSMenu.alloc().init()
+    main.addItem_(holder)
+    app.setMainMenu_(main)
+
+
+def _app_is_active() -> bool:
+    return bool(NSApp() is not None and NSApp().isActive())
+
+
 class MenuBarApp:
-    def __init__(self, user_dir: Path, *, is_trusted: Callable[[], bool] = permissions.is_trusted) -> None:
+    def __init__(self, user_dir: Path, *, is_trusted: Callable[[], bool] = permissions.is_trusted,
+                 app_is_active: Callable[[], bool] = _app_is_active) -> None:
         self.user_dir = user_dir
         self._is_trusted = is_trusted
+        self._app_is_active = app_is_active
         self.status_item = None
         self._cheatsheet: CheatsheetWindow | None = None
         self._hotkeys: list[object] = []   # keep registrations alive
@@ -152,13 +176,21 @@ class MenuBarApp:
         self.create_status_item()
         expander = Expander(MacClipboard(), MacKeyboard(), lambda: load_config(self.user_file()))
         self._hotkeys.append(register_hotkey(
-            lambda: handle_hotkey(expander, is_trusted=self._is_trusted,
-                                  request_trust=permissions.request_trust, beep=NSBeep),
+            lambda: self.on_expand_hotkey(expander, NSBeep),
             virtual_key=EXPAND_HOTKEY[0], modifiers=EXPAND_HOTKEY[1]))
         self._hotkeys.append(register_hotkey(
             self.show_cheatsheet, virtual_key=CHEATSHEET_HOTKEY[0], modifiers=CHEATSHEET_HOTKEY[1]))
         if not self._is_trusted():
             self._ask_for_permission()
+
+    def on_expand_hotkey(self, expander, beep: Callable[[], None]) -> None:
+        if self._app_is_active():
+            # Our own window is in front: the expander would block the run loop that
+            # has to process its synthetic copy, freezing the UI until the timeout.
+            beep()
+            return
+        handle_hotkey(expander, is_trusted=self._is_trusted,
+                      request_trust=permissions.request_trust, beep=beep)
 
     def _ask_for_permission(self) -> None:
         alert = NSAlert.alloc().init()
@@ -178,6 +210,7 @@ class MenuBarApp:
 def run_app(user_dir: Path) -> int:
     app = NSApplication.sharedApplication()
     app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)  # no Dock icon
+    install_edit_menu(app)
     menu_bar = MenuBarApp(user_dir)
     menu_bar.start()
     print("Prompt Decorators is running in the menu bar. "

@@ -38,3 +38,23 @@ def test_register_hotkey_accepts_bound_method():
     # F19 + Cmd+Shift+Option+Control: practically never bound by anything else.
     reg = register_hotkey(Owner().act, virtual_key=0x50, modifiers=256 | 512 | 2048 | 4096)
     reg.unregister()
+
+
+def test_edit_menu_gives_text_fields_standard_shortcuts():
+    from prompt_decorators.menu_bar import install_edit_menu
+
+    application = NSApplication.sharedApplication()
+    install_edit_menu(application)
+    edit = application.mainMenu().itemArray()[0].submenu()
+    shortcuts = {str(i.action()): str(i.keyEquivalent()) for i in edit.itemArray() if i.action()}
+    assert shortcuts["cut:"] == "x" and shortcuts["copy:"] == "c" and shortcuts["paste:"] == "v"
+    assert shortcuts["selectAll:"] == "a" and shortcuts["undo:"] == "z"
+    assert "redo:" in shortcuts
+
+
+def test_expand_hotkey_ignored_while_our_window_is_active(tmp_path):
+    beeps, runs = [], []
+    app = MenuBarApp(tmp_path, is_trusted=lambda: True, app_is_active=lambda: True)
+    app.on_expand_hotkey(expander=type("E", (), {"run": lambda self: runs.append(1)})(),
+                         beep=lambda: beeps.append(1))
+    assert runs == [] and beeps == [1]
