@@ -22,3 +22,8 @@ def test_no_arguments_runs_menu_bar_app(tmp_path, monkeypatch):
     called = []
     monkeypatch.setattr("prompt_decorators.menu_bar.run_app", lambda d: called.append(d) or 0)
     assert main([], user_dir=tmp_path) == 0 and called == [tmp_path]
+
+
+def test_check_builds_app_objects_without_running(tmp_path, capsys):
+    assert main(["--check"], user_dir=tmp_path) == 0
+    assert "OK: 14 decorators" in capsys.readouterr().out
