@@ -1,8 +1,7 @@
 # LLM Prompt Decorators (macOS) — Specification
 
-English version of `Plan Techniczny - LLM Prompt Decorators (macOS).pdf` (the original,
-in Polish, is kept in the repository root). Where this document's **Decisions** section
-conflicts with the original, the Decisions section wins.
+English version of the original technical plan, which was written in Polish. Where this
+document's **Decisions** section conflicts with the original plan, the Decisions section wins.
 
 ## 1. Goal
 
