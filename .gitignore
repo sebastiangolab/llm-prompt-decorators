@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Build output (PyInstaller)
+build/
+dist/
+
+# macOS
+.DS_Store
+
+# Superpowers execution workspace (local progress notes)
+.superpowers/
