@@ -1,11 +1,10 @@
 # PyInstaller spec for PromptDecorators.app — build with: scripts/build_app.sh
-import re
+import tomllib
 from pathlib import Path
 
 ROOT = Path(SPECPATH).parent
 SRC = ROOT / "src"
-VERSION = re.search(r'__version__ = "([^"]+)"',
-                    (SRC / "prompt_decorators" / "__init__.py").read_text()).group(1)
+VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]  # single source
 
 a = Analysis(
     [str(ROOT / "packaging" / "launcher.py")],

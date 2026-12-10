@@ -1,1 +1,1 @@
-__version__ = "0.1.0"
+"""Prompt Decorators: expand !tags in any macOS text field. Version: see pyproject.toml."""

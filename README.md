@@ -27,8 +27,10 @@ platform's own settings.
    - `PromptDecorators-macOS-arm64.zip` — Apple Silicon (M1/M2/M3/M4…)
    - `PromptDecorators-macOS-x86_64.zip` — Intel
 2. Unzip it and move `PromptDecorators.app` to `Applications`.
-3. The app is not notarized by Apple, so the first launch is blocked. Either open
-   **System Settings → Privacy & Security**, scroll down and click **Open Anyway**, or run:
+3. The app is not notarized by Apple, so macOS blocks the first launch. Double-click it
+   once and close the warning, then open **System Settings → Privacy & Security**, scroll
+   down, click **Open Anyway** next to *PromptDecorators* and confirm with your password.
+   Alternatively, before the first launch run:
    ```sh
    xattr -dr com.apple.quarantine /Applications/PromptDecorators.app
    ```
@@ -168,12 +170,18 @@ dist/PromptDecorators.app/Contents/MacOS/PromptDecorators --check   # smoke-test
 
 ### Releasing
 
-Bump `__version__` in `src/prompt_decorators/__init__.py`, commit, then push a matching
-tag:
+Bump `version` in `pyproject.toml` (the only place it is stored), refresh the lockfile,
+commit, then push a matching tag:
 
 ```sh
-git tag v0.1.0 && git push origin v0.1.0
+uv lock
+git commit -am "Release 0.1.1"
+git tag v0.1.1 && git push origin main v0.1.1
 ```
 
 GitHub Actions tests and builds both architectures and attaches the two zips to a new
 GitHub Release.
+
+## License
+
+[MIT](LICENSE)

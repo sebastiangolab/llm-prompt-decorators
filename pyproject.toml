@@ -2,6 +2,8 @@
 name = "prompt-decorators"
 version = "0.1.0"
 description = "Expand !tags in any macOS text field into LLM answer-style instructions"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "pyobjc-framework-applicationservices>=13.1",
