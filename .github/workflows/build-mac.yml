@@ -25,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v10   # Python version comes from .python-version
+      - uses: astral-sh/setup-uv@v10.4.2   # Python version comes from .python-version
 
       - name: Check tag matches package version
         if: startsWith(github.ref, 'refs/tags/v')
