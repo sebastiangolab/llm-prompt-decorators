@@ -1,0 +1,179 @@
+# Prompt Decorators (macOS)
+
+Control the length, style and form of any LLM's answer with short tags typed straight into
+the prompt — in ChatGPT, Claude, a local UI or any other text field on your Mac.
+
+```
+!short !nofluff How does indexing work in a database?
+```
+
+Press **Cmd+Shift+E** and the field becomes:
+
+```
+How does indexing work in a database?
+
+Limit your answer to at most 3 short sentences. Get straight to the point, skip the introduction and conclusion.
+Start directly with the actual answer in the first word. Completely remove greetings, introductions, filler and summaries.
+```
+
+The app lives in the menu bar (no Dock icon) and works in any app, independent of each
+platform's own settings.
+
+## Install
+
+### Download the app
+
+1. Download the zip for your Mac from **Releases**:
+   - `PromptDecorators-macOS-arm64.zip` — Apple Silicon (M1/M2/M3/M4…)
+   - `PromptDecorators-macOS-x86_64.zip` — Intel
+2. Unzip it and move `PromptDecorators.app` to `Applications`.
+3. The app is not notarized by Apple, so the first launch is blocked. Either open
+   **System Settings → Privacy & Security**, scroll down and click **Open Anyway**, or run:
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/PromptDecorators.app
+   ```
+4. Grant Accessibility permission when asked (see [Permissions](#permissions)).
+
+### Run from source (developers)
+
+Requires [uv](https://docs.astral.sh/uv/). uv downloads the pinned Python (3.13) itself.
+
+```sh
+git clone <this repository>
+cd llm-prompt-decorators
+uv run prompt-decorators
+```
+
+## Use
+
+| Action | How |
+|---|---|
+| Expand the tags in the focused text field | **Cmd+Shift+E** |
+| Show the cheatsheet (list, copy a tag, add a decorator) | **Cmd+Option+E** or menu bar icon → *Show Cheatsheet* |
+| Edit or delete decorators | menu bar icon → *Open decorators.json* |
+| Quit | menu bar icon → *Quit Prompt Decorators* |
+
+Tags can go anywhere in the prompt and can be combined freely. Only defined tags are
+touched: `Hello!`, `a!b` or an unknown `!foo` stay as they are. Your clipboard is restored
+after each expansion. A beep means nothing was expanded (empty field, no text, a broken
+`decorators.json`, or missing permission).
+
+From the terminal you can also expand text without the app:
+
+```sh
+printf '!short What is DNS?' | uv run prompt-decorators --expand
+```
+
+## Built-in decorators
+
+| Tag | What it asks for |
+|---|---|
+| `!oneline` | Exactly one sentence |
+| `!short` | At most 3 sentences |
+| `!tldr` | Short summary of conclusions |
+| `!deep` | Exhaustive analysis |
+| `!bullets` | Bulleted list only |
+| `!steps` | Step-by-step instructions |
+| `!table` | Markdown table |
+| `!code` | Code block only |
+| `!eli5` | Simple explanation with an analogy |
+| `!expert` | Senior level |
+| `!proscons` | Pros and cons |
+| `!nofluff` | No intros or pleasantries |
+| `!critique` | Critical review of an idea |
+| `!ask` | Ask about missing information |
+
+## Your own decorators
+
+Add them in the cheatsheet form, or edit the file directly:
+
+```
+~/Library/Application Support/PromptDecorators/decorators.json
+```
+
+```json
+{
+  "prefix": "!",
+  "decorators": {
+    "haiku": {
+      "description": "Answer as a haiku",
+      "instruction": "Answer as a single haiku."
+    }
+  }
+}
+```
+
+The file is created from the built-in defaults on first run and is never overwritten by
+updates. Changes apply on the next Cmd+Shift+E — no restart needed. To use another prefix
+(e.g. `;`), change `"prefix"`; decorator names stay the same.
+
+## Permissions
+
+macOS must allow the app to send the select-all / copy / paste keystrokes:
+**System Settings → Privacy & Security → Accessibility**.
+
+- **The `.app`:** enable *PromptDecorators*. The app offers to open this pane at startup.
+- **From source (`uv run`):** enable the **terminal app** you run it from (Terminal,
+  iTerm2, VS Code…), not Python.
+- **After updating the `.app`** macOS may treat the new build as a different app (it is
+  signed ad hoc, not with a developer certificate). If expansion stops working, remove
+  *PromptDecorators* from the Accessibility list and add it again.
+
+No Input Monitoring permission is needed: the hotkey is registered with the system's
+hotkey API, not by watching every keystroke.
+
+## How it works
+
+```
+Cmd+Shift+E
+  → save the clipboard
+  → Cmd+A, Cmd+C            (select and copy the field's text)
+  → find !tags, remove them, append their instructions after a blank line
+  → Cmd+V                   (paste the result over the selection)
+  → restore the clipboard
+```
+
+No pop-ups appear while you type, so focus is never stolen from browsers or editors.
+
+## Known limitations
+
+- **Whole field:** Cmd+A selects everything in the focused field. In code editors that is
+  the whole file — use the hotkey in chat or prompt fields. Undo with Cmd+Z.
+- **Hotkey clash:** while the app runs, Cmd+Shift+E belongs to it (e.g. VS Code's
+  *Show Explorer* shortcut stops working).
+- **Keyboard layouts:** QWERTY, QWERTZ and Polish layouts work. AZERTY and Dvorak are not
+  supported (the synthetic Cmd+A would arrive as a different shortcut).
+- **Slow apps:** the app waits up to 2 s for the copy and 0.8 s before restoring the
+  clipboard. A very busy app can still paste the old clipboard; undo with Cmd+Z.
+
+## Development
+
+```sh
+uv sync --group dev        # dependencies incl. pytest and PyInstaller
+uv run pytest              # tests
+scripts/build_app.sh       # dist/PromptDecorators.app + dist/PromptDecorators-macOS-<arch>.zip
+dist/PromptDecorators.app/Contents/MacOS/PromptDecorators --check   # smoke-test the bundle
+```
+
+| Path | Role |
+|---|---|
+| `src/prompt_decorators/parser.py` | Finds `!tags`, removes them, appends instructions |
+| `src/prompt_decorators/config.py` | Decorator file: defaults, user copy, load/save |
+| `src/prompt_decorators/clipboard_hotkey.py` | Hotkey, clipboard snapshot/restore, synthetic keys |
+| `src/prompt_decorators/permissions.py` | Accessibility check |
+| `src/prompt_decorators/menu_bar.py` | Menu bar icon, menu, startup alert |
+| `src/prompt_decorators/cheatsheet_window.py` | Cheatsheet window and add form |
+| `packaging/PromptDecorators.spec` | PyInstaller bundle (`LSUIElement`, bundled defaults) |
+| `.github/workflows/build-mac.yml` | Tests + builds for arm64 and Intel; releases on `v*` tags |
+
+### Releasing
+
+Bump `__version__` in `src/prompt_decorators/__init__.py`, commit, then push a matching
+tag:
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+GitHub Actions tests and builds both architectures and attaches the two zips to a new
+GitHub Release.
