@@ -18,5 +18,7 @@ def test_broken_user_file_exits_1_with_message(tmp_path, monkeypatch, capsys):
     assert "decorators.json" in capsys.readouterr().err
 
 
-def test_no_arguments_exits_2(tmp_path):
-    assert main([], user_dir=tmp_path) == 2
+def test_no_arguments_runs_menu_bar_app(tmp_path, monkeypatch):
+    called = []
+    monkeypatch.setattr("prompt_decorators.menu_bar.run_app", lambda d: called.append(d) or 0)
+    assert main([], user_dir=tmp_path) == 0 and called == [tmp_path]
