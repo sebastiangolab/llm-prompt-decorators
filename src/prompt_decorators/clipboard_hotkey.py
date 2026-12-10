@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import time
 from collections.abc import Callable
 from enum import Enum
@@ -9,8 +10,20 @@ from typing import Protocol
 
 from AppKit import NSPasteboard, NSPasteboardItem, NSPasteboardTypeString
 from Foundation import NSData
+from Quartz import (
+    CGEventCreateKeyboardEvent,
+    CGEventPost,
+    CGEventSetFlags,
+    CGEventSourceFlagsState,
+    kCGEventFlagMaskAlternate,
+    kCGEventFlagMaskCommand,
+    kCGEventFlagMaskControl,
+    kCGEventFlagMaskShift,
+    kCGEventSourceStateHIDSystemState,
+    kCGHIDEventTap,
+)
 
-from prompt_decorators.config import Config
+from prompt_decorators.config import Config, ConfigError
 from prompt_decorators.parser import expand
 
 # One dict per pasteboard item: UTI type -> raw bytes.
@@ -149,3 +162,63 @@ class Expander:
                 return False
             self._sleep(0.01)
         return True
+
+
+def handle_hotkey(
+    expander: Expander,
+    *,
+    is_trusted: Callable[[], bool],
+    request_trust: Callable[[], object],
+    beep: Callable[[], None],
+) -> ExpandResult | None:
+    """Hotkey callback body: check permission, run the expander, beep on failure. Never raises ConfigError."""
+    if not is_trusted():
+        request_trust()
+        beep()
+        return None
+    try:
+        result = expander.run()
+    except ConfigError as exc:
+        print(exc, file=sys.stderr)
+        beep()
+        return None
+    if result is ExpandResult.NOTHING_COPIED:
+        beep()
+    return result
+
+
+# ANSI virtual key codes; assume A/C/V at their QWERTY positions (see README limitation).
+_KEYS: dict[Key, tuple[int, int]] = {
+    Key.SELECT_ALL: (0, kCGEventFlagMaskCommand),
+    Key.COPY: (8, kCGEventFlagMaskCommand),
+    Key.PASTE: (9, kCGEventFlagMaskCommand),
+    Key.DESELECT: (124, 0),  # Right Arrow: collapse the selection to its end
+}
+_MODIFIERS = (kCGEventFlagMaskCommand | kCGEventFlagMaskShift
+              | kCGEventFlagMaskAlternate | kCGEventFlagMaskControl)
+
+
+class MacKeyboard:
+    """`Keyboard` posting synthetic key events (requires Accessibility permission)."""
+
+    def wait_for_modifiers_released(self, timeout: float) -> None:
+        deadline = time.monotonic() + timeout
+        while (CGEventSourceFlagsState(kCGEventSourceStateHIDSystemState) & _MODIFIERS
+               and time.monotonic() < deadline):
+            time.sleep(0.01)
+
+    def press(self, key: Key) -> None:
+        code, flags = _KEYS[key]
+        for down in (True, False):
+            event = CGEventCreateKeyboardEvent(None, code, down)
+            CGEventSetFlags(event, flags)  # explicit: ignore any physically held modifiers
+            CGEventPost(kCGHIDEventTap, event)
+        time.sleep(0.02)
+
+
+def register_hotkey(callback: Callable[[], None]) -> object:
+    """Bind Cmd+Shift+E globally; keep the returned object alive. Needs a running main run loop."""
+    from quickmachotkey import mask, quickHotKey  # imported lazily: installs a Carbon handler
+    from quickmachotkey.constants import cmdKey, kVK_ANSI_E, shiftKey
+
+    return quickHotKey(virtualKey=kVK_ANSI_E, modifierMask=mask(cmdKey, shiftKey))(callback)

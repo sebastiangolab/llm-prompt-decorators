@@ -1,6 +1,6 @@
 import pytest
 
-from prompt_decorators.clipboard_hotkey import ExpandResult, Expander, Key
+from prompt_decorators.clipboard_hotkey import ExpandResult, Expander, Key, handle_hotkey
 from prompt_decorators.config import Config, ConfigError, Decorator
 
 CFG = Config("!", {"short": Decorator("d", "Be short.")})
@@ -106,3 +106,36 @@ def test_config_is_reloaded_on_every_run():
     e.run()
     e.run()
     assert s.config_loads == 2
+
+
+def test_untrusted_requests_permission_and_does_not_run():
+    s = FakeSystem(field="!short Q", clipboard_text="old")
+    asked, beeps = [], []
+    assert handle_hotkey(s.expander(), is_trusted=lambda: False,
+                         request_trust=lambda: asked.append(1), beep=lambda: beeps.append(1)) is None
+    assert asked == [1] and beeps == [1] and s.log == []
+
+
+def test_trust_is_checked_on_every_press():
+    s = FakeSystem(field="!short Q", clipboard_text="old")
+    trusted = iter([False, True])
+    kw = dict(is_trusted=lambda: next(trusted), request_trust=lambda: None, beep=lambda: None)
+    e = s.expander()
+    assert handle_hotkey(e, **kw) is None
+    assert handle_hotkey(e, **kw) is ExpandResult.EXPANDED
+
+
+def test_config_error_beeps_and_reports(capsys):
+    s = FakeSystem(field="!short Q", clipboard_text="old", config_error=True)
+    beeps = []
+    assert handle_hotkey(s.expander(), is_trusted=lambda: True,
+                         request_trust=lambda: None, beep=lambda: beeps.append(1)) is None
+    assert beeps == [1] and "decorators" in capsys.readouterr().err
+
+
+def test_nothing_copied_beeps():
+    s = FakeSystem(field="", clipboard_text="old", copy_works=False)
+    beeps = []
+    handle_hotkey(s.expander(), is_trusted=lambda: True, request_trust=lambda: None,
+                  beep=lambda: beeps.append(1))
+    assert beeps == [1]
