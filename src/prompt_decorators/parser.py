@@ -39,7 +39,7 @@ def _remove_tags_from_line(line: str, pattern: re.Pattern[str], known: set[str])
             before = start
             while before > 0 and line[before - 1] in _HORIZONTAL_WS:
                 before -= 1
-            line = line[:before] + line[end:]           # last on its line: eat leading gap
+            line = line[:before] + line[after:]         # last on its line: eat gaps on both sides
     return line, bool(matches)
 
 
@@ -62,6 +62,9 @@ def expand(text: str, instructions: Mapping[str, str], prefix: str = "!") -> str
             continue                                    # the line held only tags
         kept.append(new_line)
 
-    body = "\n".join(kept).strip()
+    # Drop blank lines at the start but keep the first line's indentation (e.g. pasted code).
+    while kept and not kept[0].strip():
+        kept.pop(0)
+    body = "\n".join(kept).rstrip()
     appended = "\n".join(lookup[t] for t in tags)
     return f"{body}\n\n{appended}" if body else appended

@@ -49,3 +49,15 @@ def test_custom_prefix_including_regex_characters():
 
 def test_unicode_text_preserved():
     assert expand("Jak działa indeks? 🤔 !short", I) == "Jak działa indeks? 🤔\n\nBe short."
+
+
+def test_no_trailing_whitespace_left_after_line_ending_tag():
+    assert expand("x !short  \nnext", I) == "x\nnext\n\nBe short."
+    assert expand("x\t!short\t\nnext", I) == "x\nnext\n\nBe short."
+    assert expand("x !short \r\nnext", I) == "x\r\nnext\n\nBe short."
+
+
+def test_first_line_indentation_preserved():
+    assert expand("!short\n    def f():\n        return 1", I) == (
+        "    def f():\n        return 1\n\nBe short.")
+    assert expand("    indented code\n!short", I) == "    indented code\n\nBe short."

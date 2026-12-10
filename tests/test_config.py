@@ -104,3 +104,10 @@ def test_add_decorator_rejects_invalid(name, instruction):
     cfg = Config(prefix="!", decorators={"short": Decorator("d", "Be short.")})
     with pytest.raises(ValueError):
         add_decorator(cfg, name, "desc", instruction)
+
+
+def test_non_utf8_file_raises_config_error(tmp_path):
+    p = tmp_path / "decorators.json"
+    p.write_bytes(b'{"prefix": "!", "decorators": {"x": {"description": "caf\xe9", "instruction": "i"}}}')
+    with pytest.raises(ConfigError, match="decorators.json"):
+        load_config(p)

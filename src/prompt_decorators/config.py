@@ -43,7 +43,7 @@ def default_decorators_path() -> Path:
 def load_config(path: Path) -> Config:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:  # ValueError covers JSON and UTF-8 decode errors
         raise ConfigError(f"Cannot read decorators file {path}: {exc}") from exc
     try:
         return _parse(data)
