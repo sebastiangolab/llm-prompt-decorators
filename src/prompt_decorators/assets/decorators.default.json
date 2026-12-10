@@ -1,0 +1,61 @@
+{
+  "prefix": "!",
+  "decorators": {
+    "oneline": {
+      "description": "Exactly one sentence",
+      "instruction": "Answer in exactly one concise sentence. No introduction, no context and no summary."
+    },
+    "short": {
+      "description": "At most 3 sentences",
+      "instruction": "Limit your answer to at most 3 short sentences. Get straight to the point, skip the introduction and conclusion."
+    },
+    "tldr": {
+      "description": "Short summary of conclusions",
+      "instruction": "Give only the key takeaway in 2-3 short sentences (TL;DR). Skip background, examples and digressions."
+    },
+    "deep": {
+      "description": "Exhaustive analysis",
+      "instruction": "Explain the topic in depth and exhaustively. Cover how it works, edge cases, pros and cons, and concrete examples."
+    },
+    "bullets": {
+      "description": "Bulleted list only",
+      "instruction": "Present the answer only as a bulleted list (at most 7 points, each at most 15 words). No text before or after the list."
+    },
+    "steps": {
+      "description": "Step-by-step instructions",
+      "instruction": "Write the answer as numbered step-by-step instructions. Each step must be a concrete action to perform, without unnecessary descriptions."
+    },
+    "table": {
+      "description": "Markdown table",
+      "instruction": "Present the answer only as a clear Markdown table. Do not add any text before or after the table."
+    },
+    "code": {
+      "description": "Code block only",
+      "instruction": "Provide only a working code block. Do not add any text, introduction or explanation before or after the code."
+    },
+    "eli5": {
+      "description": "Simple explanation with an analogy",
+      "instruction": "Explain this in simple, non-technical language so that someone with no knowledge of the topic would understand it. Use one short analogy from everyday life."
+    },
+    "expert": {
+      "description": "Senior level",
+      "instruction": "Answer at an expert level. Skip the basics, use precise technical terminology and focus on nuances and best practices."
+    },
+    "proscons": {
+      "description": "Pros and cons",
+      "instruction": "List only the main advantages (Pros) and disadvantages/risks (Cons) as two short bulleted lists. No introduction or summary."
+    },
+    "nofluff": {
+      "description": "No intros or pleasantries",
+      "instruction": "Start directly with the actual answer in the first word. Completely remove greetings, introductions, filler and summaries."
+    },
+    "critique": {
+      "description": "Critical review of an idea",
+      "instruction": "Evaluate this critically like a skeptical reviewer. Point out logical gaps, hidden risks and weak points, and propose concrete improvements."
+    },
+    "ask": {
+      "description": "Ask about missing information",
+      "instruction": "Before giving a full answer, ask at most 3 short, key clarifying questions if you are missing important information."
+    }
+  }
+}
