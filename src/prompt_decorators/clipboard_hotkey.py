@@ -111,8 +111,8 @@ class Expander:
         keyboard: Keyboard,
         load_config: Callable[[], Config],
         *,
-        copy_timeout: float = 0.5,
-        paste_delay: float = 0.4,
+        copy_timeout: float = 2.0,   # generous: a copy landing after we give up would never be undone
+        paste_delay: float = 0.8,    # busy browser/Electron apps read the clipboard late
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -133,13 +133,10 @@ class Expander:
         before = clip.change_count()
         keys.press(Key.SELECT_ALL)
         keys.press(Key.COPY)
-        if not self._wait_for_copy(before):
-            keys.press(Key.DESELECT)        # clipboard never changed: nothing to restore
-            return ExpandResult.NOTHING_COPIED
-
-        text = clip.get_text()
+        changed, text = self._wait_for_copied_text(before)
         if text is None:
-            clip.restore(snap)
+            if changed:
+                clip.restore(snap)
             keys.press(Key.DESELECT)
             return ExpandResult.NOTHING_COPIED
 
@@ -149,19 +146,27 @@ class Expander:
             keys.press(Key.DESELECT)
             return ExpandResult.NO_TAGS
 
-        clip.set_text(result)
-        keys.press(Key.PASTE)
-        self._sleep(self._paste_delay)      # the target app reads the clipboard asynchronously
-        clip.restore(snap)
+        try:
+            clip.set_text(result)
+            keys.press(Key.PASTE)
+            self._sleep(self._paste_delay)  # the target app reads the clipboard asynchronously
+        finally:
+            clip.restore(snap)
         return ExpandResult.EXPANDED
 
-    def _wait_for_copy(self, before: int) -> bool:
+    def _wait_for_copied_text(self, before: int) -> tuple[bool, str | None]:
+        """Poll until the copy has written text. Returns (clipboard changed?, text or None)."""
         deadline = self._clock() + self._copy_timeout
-        while self._clipboard.change_count() == before:
+        changed = False
+        while True:
+            if self._clipboard.change_count() != before:
+                changed = True
+                text = self._clipboard.get_text()
+                if text is not None:   # apps clear first, then write: wait for the text itself
+                    return True, text
             if self._clock() >= deadline:
-                return False
+                return changed, None
             self._sleep(0.01)
-        return True
 
 
 def handle_hotkey(

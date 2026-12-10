@@ -164,6 +164,17 @@ These override the original where they differ.
    instructions (section 4 above is the English source of truth).
 4. **Git repository** initialised on branch `main`.
 
+## Known limitations (ruled in Stage 2; to be documented in the README)
+
+- **Cmd+A scope:** the hotkey expands the whole content of the focused field. In code
+  editors (VS Code etc.) that is the whole file — use it in chat/prompt fields.
+- **Hotkey clash:** `Cmd+Shift+E` is taken globally while the app runs (e.g. VS Code's
+  Explorer shortcut stops working).
+- **Keyboard layouts:** synthetic keys use ANSI key codes; QWERTY/QWERTZ/Polish work.
+  AZERTY/Dvorak are not supported (on AZERTY Cmd+A would arrive as Cmd+Q).
+- **Timing:** the app waits up to 2 s for the copy and 0.8 s before restoring the
+  clipboard after paste; a very slow app may still paste the old clipboard (undo with Cmd+Z).
+
 ## Open points to settle in the stage plans
 
 Found during analysis; each stage plan must rule on them.

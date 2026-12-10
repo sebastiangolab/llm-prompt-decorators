@@ -112,9 +112,9 @@ def test_get_text_is_none_without_text(pb):
   - `class Key(Enum)`: `SELECT_ALL`, `COPY`, `PASTE`, `DESELECT`
   - `class Keyboard(Protocol)`: `wait_for_modifiers_released(timeout: float) -> None`, `press(key: Key) -> None`
   - `class ExpandResult(Enum)`: `EXPANDED`, `NO_TAGS`, `NOTHING_COPIED`
-  - `class Expander`: `__init__(self, clipboard: Clipboard, keyboard: Keyboard, load_config: Callable[[], Config], *, copy_timeout: float = 0.5, paste_delay: float = 0.4, sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic)`; `run(self) -> ExpandResult`
+  - `class Expander`: `__init__(self, clipboard: Clipboard, keyboard: Keyboard, load_config: Callable[[], Config], *, copy_timeout: float = 2.0, paste_delay: float = 0.8, sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic)`; `run(self) -> ExpandResult`
 
-**Algorithm (`run`):** (1) `cfg = load_config()` — `ConfigError` propagates before anything else happens. (2) `keyboard.wait_for_modifiers_released(1.0)`. (3) `snap = clipboard.snapshot()`, `before = clipboard.change_count()`. (4) press `SELECT_ALL`, `COPY`. (5) poll `change_count()` every 0.01 s until it differs or `copy_timeout` elapses → timeout: press `DESELECT`, return `NOTHING_COPIED` (clipboard never changed, no restore). (6) `text = get_text()`; `None` → `restore(snap)`, `DESELECT`, `NOTHING_COPIED`. (7) `result = expand(text, cfg.instructions(), cfg.prefix)`; unchanged → `restore(snap)`, `DESELECT`, `NO_TAGS`. (8) `set_text(result)`, press `PASTE`, `sleep(paste_delay)`, `restore(snap)`, `EXPANDED`.
+**Algorithm (`run`):** (1) `cfg = load_config()` — `ConfigError` propagates before anything else happens. (2) `keyboard.wait_for_modifiers_released(1.0)`. (3) `snap = clipboard.snapshot()`, `before = clipboard.change_count()`. (4) press `SELECT_ALL`, `COPY`. (5–6) poll every 0.01 s until `change_count()` differs **and** `get_text()` returns text, or `copy_timeout` elapses → no text: `restore(snap)` only if the clipboard changed, `DESELECT`, `NOTHING_COPIED`. (7) `result = expand(text, cfg.instructions(), cfg.prefix)`; unchanged → `restore(snap)`, `DESELECT`, `NO_TAGS`. (8) `set_text(result)`, press `PASTE`, `sleep(paste_delay)`, then `restore(snap)` in a `finally`, `EXPANDED`.
 
 - [ ] **Step 1: Write the failing tests** — fakes in the test file: `FakeSystem` holds `field: str`, `clipboard: Snapshot`, `count: int`, `log: list`; its keyboard's `COPY` copies `field` into the clipboard and bumps `count` (unless `copy_works=False`), `PASTE` sets `field` from clipboard text; `wait_for_modifiers_released` appends `"wait"` to `log`, `press` appends the `Key`. Use a fake clock advanced by the fake `sleep`.
 
@@ -140,7 +140,7 @@ def test_nothing_copied_times_out_without_paste():                     # Review 
     assert s.expander().run() is ExpandResult.NOTHING_COPIED
     assert s.clipboard_text() == "old"
     assert s.log == ["wait", Key.SELECT_ALL, Key.COPY, Key.DESELECT]
-    assert s.now <= 0.6                                                 # gave up after copy_timeout
+    assert s.now <= 2.1                                                 # gave up after copy_timeout
 
 def test_config_error_raised_before_any_key():                         # Review Focus 4
     s = FakeSystem(field="!short Q", clipboard_text="old", config_error=True)

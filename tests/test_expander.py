@@ -10,8 +10,14 @@ TEXT = "public.utf8-plain-text"
 class FakeSystem:
     """A text field, a clipboard and a clock, driven by fake key presses."""
 
-    def __init__(self, field, clipboard_text, copy_works=True, config_error=False):
+    def __init__(self, field, clipboard_text, copy_works=True, config_error=False,
+                 copy_delay=0.0, clear_first=False, fail_on=None):
         self.field = field
+        self.copy_delay = copy_delay      # app writes the copy this long after Cmd+C
+        self.clear_first = clear_first    # app clears the pasteboard before writing the text
+        self.fail_on = fail_on            # key whose press raises
+        self.pending = []                 # (due_time, action)
+        self.restored_at = []
         self.clipboard = [{TEXT: clipboard_text.encode()}]
         self.count = 0
         self.copy_works = copy_works
@@ -21,17 +27,26 @@ class FakeSystem:
         self.log = []
 
     # Clipboard protocol
+    def _tick(self):
+        due = [a for a in self.pending if a[0] <= self.now]
+        self.pending = [a for a in self.pending if a[0] > self.now]
+        for _, action in due:
+            action()
+
     def change_count(self):
+        self._tick()
         return self.count
 
     def snapshot(self):
         return [dict(item) for item in self.clipboard]
 
     def restore(self, snap):
+        self.restored_at.append(self.now)
         self.clipboard = [dict(item) for item in snap]
         self.count += 1
 
     def get_text(self):
+        self._tick()
         for item in self.clipboard:
             if TEXT in item:
                 return item[TEXT].decode()
@@ -47,8 +62,17 @@ class FakeSystem:
 
     def press(self, key):
         self.log.append(key)
+        if key is self.fail_on:
+            raise RuntimeError("key post failed")
         if key is Key.COPY and self.copy_works:
-            self.set_text(self.field)
+            field = self.field
+            if self.clear_first:
+                self.clipboard, self.count = [], self.count + 1
+                self.pending.append((self.now + 0.1, lambda: self.set_text(field)))
+            elif self.copy_delay:
+                self.pending.append((self.now + self.copy_delay, lambda: self.set_text(field)))
+            else:
+                self.set_text(field)
         elif key is Key.PASTE:
             self.field = self.get_text()
 
@@ -90,7 +114,7 @@ def test_nothing_copied_times_out_without_paste():
     assert s.expander().run() is ExpandResult.NOTHING_COPIED
     assert s.clipboard_text() == "old"
     assert s.log == ["wait", Key.SELECT_ALL, Key.COPY, Key.DESELECT]
-    assert s.now <= 0.6
+    assert s.now <= 2.1
 
 
 def test_config_error_raised_before_any_key():
@@ -139,3 +163,29 @@ def test_nothing_copied_beeps():
     handle_hotkey(s.expander(), is_trusted=lambda: True, request_trust=lambda: None,
                   beep=lambda: beeps.append(1))
     assert beeps == [1]
+
+
+def test_slow_copy_within_timeout_still_expands_and_restores():
+    s = FakeSystem(field="!short Q", clipboard_text="old", copy_delay=1.0)
+    assert s.expander().run() is ExpandResult.EXPANDED
+    assert s.field == "Q\n\nBe short."
+    assert s.clipboard_text() == "old"
+
+
+def test_waits_for_text_after_app_clears_pasteboard():
+    s = FakeSystem(field="!short Q", clipboard_text="old", clear_first=True)
+    assert s.expander().run() is ExpandResult.EXPANDED
+    assert s.clipboard_text() == "old"
+
+
+def test_restore_waits_for_paste_delay():
+    s = FakeSystem(field="!short Q", clipboard_text="old")
+    s.expander().run()
+    assert s.restored_at[-1] >= 0.8
+
+
+def test_clipboard_restored_when_paste_fails():
+    s = FakeSystem(field="!short Q", clipboard_text="old", fail_on=Key.PASTE)
+    with pytest.raises(RuntimeError):
+        s.expander().run()
+    assert s.clipboard_text() == "old"
