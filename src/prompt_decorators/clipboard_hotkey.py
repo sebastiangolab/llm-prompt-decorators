@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
+from enum import Enum
 from typing import Protocol
 
 from AppKit import NSPasteboard, NSPasteboardItem, NSPasteboardTypeString
 from Foundation import NSData
+
+from prompt_decorators.config import Config
+from prompt_decorators.parser import expand
 
 # One dict per pasteboard item: UTI type -> raw bytes.
 Snapshot = list[dict[str, bytes]]
@@ -63,3 +69,83 @@ class MacClipboard:
         item.setData_forType_(NSData.data(), TRANSIENT_TYPE)
         self._pb.clearContents()
         self._pb.writeObjects_([item])
+
+
+class Key(Enum):
+    SELECT_ALL = "select_all"
+    COPY = "copy"
+    PASTE = "paste"
+    DESELECT = "deselect"
+
+
+class Keyboard(Protocol):
+    def wait_for_modifiers_released(self, timeout: float) -> None: ...
+    def press(self, key: Key) -> None: ...
+
+
+class ExpandResult(Enum):
+    EXPANDED = "expanded"
+    NO_TAGS = "no_tags"
+    NOTHING_COPIED = "nothing_copied"
+
+
+class Expander:
+    """Runs one expansion in the focused text field. ConfigError propagates before any key is sent."""
+
+    def __init__(
+        self,
+        clipboard: Clipboard,
+        keyboard: Keyboard,
+        load_config: Callable[[], Config],
+        *,
+        copy_timeout: float = 0.5,
+        paste_delay: float = 0.4,
+        sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._clipboard = clipboard
+        self._keyboard = keyboard
+        self._load_config = load_config
+        self._copy_timeout = copy_timeout
+        self._paste_delay = paste_delay
+        self._sleep = sleep
+        self._clock = clock
+
+    def run(self) -> ExpandResult:
+        cfg = self._load_config()
+        clip, keys = self._clipboard, self._keyboard
+        keys.wait_for_modifiers_released(1.0)
+
+        snap = clip.snapshot()
+        before = clip.change_count()
+        keys.press(Key.SELECT_ALL)
+        keys.press(Key.COPY)
+        if not self._wait_for_copy(before):
+            keys.press(Key.DESELECT)        # clipboard never changed: nothing to restore
+            return ExpandResult.NOTHING_COPIED
+
+        text = clip.get_text()
+        if text is None:
+            clip.restore(snap)
+            keys.press(Key.DESELECT)
+            return ExpandResult.NOTHING_COPIED
+
+        result = expand(text, cfg.instructions(), cfg.prefix)
+        if result == text:
+            clip.restore(snap)
+            keys.press(Key.DESELECT)
+            return ExpandResult.NO_TAGS
+
+        clip.set_text(result)
+        keys.press(Key.PASTE)
+        self._sleep(self._paste_delay)      # the target app reads the clipboard asynchronously
+        clip.restore(snap)
+        return ExpandResult.EXPANDED
+
+    def _wait_for_copy(self, before: int) -> bool:
+        deadline = self._clock() + self._copy_timeout
+        while self._clipboard.change_count() == before:
+            if self._clock() >= deadline:
+                return False
+            self._sleep(0.01)
+        return True
