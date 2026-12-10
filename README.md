@@ -1,5 +1,16 @@
 # Prompt Decorators (macOS)
 
+[![Build](https://github.com/sebastiangolab/llm-prompt-decorators/actions/workflows/build-mac.yml/badge.svg)](https://github.com/sebastiangolab/llm-prompt-decorators/actions/workflows/build-mac.yml)
+[![Latest release](https://img.shields.io/github/v/release/sebastiangolab/llm-prompt-decorators)](https://github.com/sebastiangolab/llm-prompt-decorators/releases/latest)
+![Platform: macOS 12+](https://img.shields.io/badge/platform-macOS%2012%2B-lightgrey)
+![Python 3.13](https://img.shields.io/badge/python-3.13-blue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+<!-- Demo GIF: record ~5 s of typing a prompt with !tags and pressing Cmd+Shift+E,
+     save it as docs/demo.gif, then replace this comment with:
+     ![Demo](docs/demo.gif)
+-->
+
 Control the length, style and form of any LLM's answer with short tags typed straight into
 the prompt — in ChatGPT, Claude, a local UI or any other text field on your Mac.
 
