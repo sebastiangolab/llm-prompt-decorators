@@ -3,7 +3,12 @@ name = "prompt-decorators"
 version = "0.1.0"
 description = "Expand !tags in any macOS text field into LLM answer-style instructions"
 requires-python = ">=3.13,<3.14"
-dependencies = []
+dependencies = [
+    "pyobjc-framework-applicationservices>=13.1",
+    "pyobjc-framework-cocoa>=13.1",
+    "pyobjc-framework-quartz>=13.1",
+    "quickmachotkey>=2025.7.28",
+]
 
 [project.scripts]
 prompt-decorators = "prompt_decorators.main:main"
