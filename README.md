@@ -102,7 +102,8 @@ printf '!short What is DNS?' | uv run prompt-decorators --expand
 ## Your own decorators
 
 In the cheatsheet click **+ Add Tag**, double-click any cell to edit it, and copy a tag
-with Cmd+C or the right-click menu. Or edit the file directly:
+with Cmd+C or the right-click menu. Select a tag and press Delete (or use **Delete…**) to
+remove it after a confirmation. Or edit the file directly:
 
 ```
 ~/Library/Application Support/PromptDecorators/decorators.json

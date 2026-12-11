@@ -162,3 +162,28 @@ def test_context_menu_acts_on_the_clicked_row(win, clip):
     win.show()
     titles = [str(i.title()) for i in win.table.menu().itemArray() if not i.isSeparatorItem()]
     assert titles == ["Copy Tag", "Edit", "Delete…"]
+
+
+def _key(code, chars):
+    from AppKit import NSEvent, NSEventTypeKeyDown
+    return NSEvent.keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode_(
+        NSEventTypeKeyDown, (0, 0), 0, 0, 0, None, chars, chars, False, code)
+
+
+@pytest.mark.parametrize("code,chars", [(51, "\x7f"), (117, "")])   # ⌫ and forward delete
+def test_delete_key_deletes_the_selected_tag_after_confirming(win, confirms, code, chars):
+    win.show()
+    _select(win, 1)
+    win.answer["yes"] = False
+    win.table.keyDown_(_key(code, chars))
+    assert confirms == ["Delete !short?"] and win.table.numberOfRows() == 14
+    win.answer["yes"] = True
+    win.table.keyDown_(_key(code, chars))
+    assert win.table.numberOfRows() == 13 and "!short" not in [r.tag for r in win.model.rows]
+
+
+def test_other_keys_still_reach_the_table(win, confirms):
+    win.show()
+    _select(win, 1)
+    win.table.keyDown_(_key(125, ""))   # down arrow moves the selection
+    assert confirms == [] and win.table.selectedRow() == 2

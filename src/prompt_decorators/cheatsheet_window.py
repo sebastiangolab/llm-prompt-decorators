@@ -172,7 +172,7 @@ class CheatsheetModel:
 _WIDTH, _HEIGHT = NSViewWidthSizable, NSViewHeightSizable
 _TOP_MARGIN, _LEFT_MARGIN = NSViewMaxYMargin, NSViewMinXMargin
 _COLUMNS = (("tag", "Tag", 110), ("description", "Description", 200), ("instruction", "Instruction", 360))
-_HINT = "Double-click a cell to edit it. Cmd+C or right-click copies the selected tag."
+_HINT = "Double-click a cell to edit it. Cmd+C copies the selected tag, Delete removes it."
 _DRAFT_HINT = "Fill in the tag name and instruction; the new tag is saved once both are set."
 
 
@@ -186,14 +186,26 @@ def _confirm_with_alert(question: str) -> bool:
     return alert.runModal() == NSAlertFirstButtonReturn
 
 
+_DELETE_KEYS = (51, 117)   # ⌫ (Backspace) and forward delete (fn+⌫)
+
+
 class _CheatsheetTable(NSTableView):
-    """Table that answers Edit > Copy (Cmd+C) with the selected tag."""
+    """Table that answers Edit > Copy (Cmd+C) with the selected tag and the delete keys
+    with deleting it (after a confirmation)."""
 
     owner = None
 
     def copy_(self, sender):
         if self.owner is not None:
             self.owner.copy_selected()
+
+    def keyDown_(self, event):
+        # Only reached while no cell is being edited: an open cell editor gets the keys first.
+        if (self.owner is not None and event.keyCode() in _DELETE_KEYS
+                and not event.modifierFlags() & 0x1E0000):   # no ⇧⌃⌥⌘
+            self.owner.delete_selected()
+            return
+        objc.super(_CheatsheetTable, self).keyDown_(event)
 
 
 class _Bridge(NSObject):
