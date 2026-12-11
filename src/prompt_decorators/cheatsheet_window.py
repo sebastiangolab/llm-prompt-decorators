@@ -186,7 +186,7 @@ def _confirm_with_alert(question: str) -> bool:
     return alert.runModal() == NSAlertFirstButtonReturn
 
 
-class _Table(NSTableView):
+class _CheatsheetTable(NSTableView):
     """Table that answers Edit > Copy (Cmd+C) with the selected tag."""
 
     owner = None
@@ -352,7 +352,7 @@ class CheatsheetWindow:
         win.setMinSize_((560, 300))
         content = win.contentView()
 
-        table = _Table.alloc().initWithFrame_(NSMakeRect(0, 0, 680, 380))
+        table = _CheatsheetTable.alloc().initWithFrame_(NSMakeRect(0, 0, 680, 380))
         table.owner = self
         for ident, title, width in _COLUMNS:
             col = NSTableColumn.alloc().initWithIdentifier_(ident)

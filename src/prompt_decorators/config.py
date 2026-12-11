@@ -7,7 +7,9 @@ import os
 import re
 import shutil
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 USER_DATA_DIR = Path.home() / "Library" / "Application Support" / "PromptDecorators"
@@ -81,6 +83,21 @@ def ensure_user_file(user_dir: Path = USER_DATA_DIR, default_path: Path | None =
         user_dir.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(default_path or default_decorators_path(), path)
     return path
+
+
+def restore_defaults(path: Path, default_path: Path | None = None,
+                     now: Callable[[], datetime] = datetime.now) -> Path:
+    """Back up the user's file next to it, then replace it with the defaults; return the backup."""
+    backup = path.with_name(f"decorators.backup-{now():%Y%m%d-%H%M%S}.json")
+    shutil.copyfile(path, backup)
+    tmp = path.with_name(f".decorators-restore-{os.getpid()}.tmp")
+    try:
+        shutil.copyfile(default_path or default_decorators_path(), tmp)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    return backup
 
 
 def save_config(config: Config, path: Path) -> None:

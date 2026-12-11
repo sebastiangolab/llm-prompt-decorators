@@ -11,7 +11,8 @@ def app():
 
 def test_menu_titles_when_trusted(tmp_path):
     app = MenuBarApp(tmp_path, is_trusted=lambda: True)
-    assert app.menu_titles() == ["Show Cheatsheet", "Open decorators.json", "Quit Prompt Decorators"]
+    assert app.menu_titles() == ["Show Cheatsheet", "Open decorators.json", "Settings…",
+                                 "Quit Prompt Decorators"]
 
 
 def test_menu_offers_permission_when_untrusted(tmp_path):
@@ -105,3 +106,42 @@ def test_expand_hotkey_runs_in_other_apps(tmp_path):
     expander = _SlowExpander([0.0], 0.0)
     app.on_expand_hotkey(expander, beep=lambda: None)
     assert expander.runs == 1
+
+
+class _FakeRegistration:
+    def __init__(self, log, key, mods):
+        self.log, self.key, self.mods = log, key, mods
+        log.append(("register", key, mods))
+
+    def unregister(self):
+        self.log.append(("unregister", self.key, self.mods))
+
+
+def test_apply_settings_reregisters_both_hotkeys_and_updates_the_menu(tmp_path):
+    from prompt_decorators.settings import CMD, CONTROL, DEFAULT_SETTINGS, Settings, Shortcut
+
+    log = []
+    app = MenuBarApp(tmp_path, is_trusted=lambda: True,
+                     register=lambda cb, *, virtual_key, modifiers: _FakeRegistration(log, virtual_key, modifiers))
+    app.apply_settings(DEFAULT_SETTINGS)
+    assert log == [("register", 14, 768), ("register", 14, 2304)]
+    log.clear()
+    app.apply_settings(Settings(DEFAULT_SETTINGS.expand, Shortcut(17, CMD | CONTROL, "T")))
+    assert log == [("unregister", 14, 768), ("unregister", 14, 2304),
+                   ("register", 14, 768), ("register", 17, CMD | CONTROL)]
+    show = app.menu.itemArray()[0]
+    assert str(show.keyEquivalent()) == "t"
+
+
+def test_pause_and_resume_hotkeys_while_recording(tmp_path):
+    from prompt_decorators.settings import DEFAULT_SETTINGS
+
+    log = []
+    app = MenuBarApp(tmp_path, is_trusted=lambda: True,
+                     register=lambda cb, *, virtual_key, modifiers: _FakeRegistration(log, virtual_key, modifiers))
+    app.apply_settings(DEFAULT_SETTINGS)
+    log.clear()
+    app.pause_hotkeys()
+    assert [e[0] for e in log] == ["unregister", "unregister"]
+    app.resume_hotkeys()
+    assert [e[0] for e in log[2:]] == ["register", "register"]
