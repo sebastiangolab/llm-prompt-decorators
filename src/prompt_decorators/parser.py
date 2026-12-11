@@ -1,70 +1,70 @@
-"""Find `!tag` decorators in a prompt, remove them and append their instructions."""
+"""Find `!tag` decorators at the start or end of a prompt, remove them and append their instructions."""
 
 from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
 
-_HORIZONTAL_WS = " \t"
+_TOKEN = re.compile(r"\S+")
 
 
-def _tag_pattern(prefix: str) -> re.Pattern[str]:
-    # A tag is a whole whitespace-delimited token: "!short" but not "a!short" or "!short,".
-    return re.compile(rf"(?<!\S){re.escape(prefix)}([A-Za-z0-9_-]+)(?!\S)")
+def _tag_groups(text: str, known: set[str], prefix: str) -> tuple[list[re.Match[str]], list[re.Match[str]]]:
+    """The unbroken runs of known tags at the very start and the very end of the text.
+
+    A tag is a whole whitespace-delimited token: "!short" but not "a!short" or "!short,".
+    A tag anywhere else, or past a non-tag token, is ordinary text.
+    """
+    tag = re.compile(rf"{re.escape(prefix)}([A-Za-z0-9_-]+)")
+
+    def is_tag(token: re.Match[str]) -> bool:
+        m = tag.fullmatch(token.group())
+        return m is not None and m.group(1).lower() in known
+
+    tokens = list(_TOKEN.finditer(text))
+    lead = 0
+    while lead < len(tokens) and is_tag(tokens[lead]):
+        lead += 1
+    trail = len(tokens)
+    while trail > lead and is_tag(tokens[trail - 1]):
+        trail -= 1
+    return tokens[:lead], tokens[trail:]
 
 
-def find_tags(text: str, names: Iterable[str], prefix: str = "!") -> list[str]:
-    """Known tag names in order of first appearance, deduplicated and lowercased."""
-    known = {n.lower() for n in names}
+def _names(tokens: Iterable[re.Match[str]], prefix: str) -> list[str]:
+    """Lowercased tag names in order of first appearance, deduplicated."""
     found: list[str] = []
-    for m in _tag_pattern(prefix).finditer(text):
-        name = m.group(1).lower()
-        if name in known and name not in found:
+    for token in tokens:
+        name = token.group()[len(prefix):].lower()
+        if name not in found:
             found.append(name)
     return found
 
 
-def _remove_tags_from_line(line: str, pattern: re.Pattern[str], known: set[str]) -> tuple[str, bool]:
-    """Remove known tags from one line; return the new line and whether any were removed."""
-    matches = [m for m in pattern.finditer(line) if m.group(1).lower() in known]
-    # Right to left, so earlier match offsets stay valid while the line shrinks.
-    for m in reversed(matches):
-        start, end = m.span()
-        after = end
-        while after < len(line) and line[after] in _HORIZONTAL_WS:
-            after += 1
-        if after < len(line) and not line[after].isspace():
-            line = line[:start] + line[after:]          # more text follows: eat trailing gap
-        else:
-            before = start
-            while before > 0 and line[before - 1] in _HORIZONTAL_WS:
-                before -= 1
-            line = line[:before] + line[after:]         # last on its line: eat gaps on both sides
-    return line, bool(matches)
+def find_tags(text: str, names: Iterable[str], prefix: str = "!") -> list[str]:
+    """Known tag names at the start or end of the text, in order of first appearance, deduplicated."""
+    leading, trailing = _tag_groups(text, {n.lower() for n in names}, prefix)
+    return _names(leading + trailing, prefix)
 
 
 def expand(text: str, instructions: Mapping[str, str], prefix: str = "!") -> str:
-    """Return the prompt without its known tags, followed by their instructions.
+    """Return the prompt without its leading and trailing tags, followed by their instructions.
 
-    Text containing no known tag is returned unchanged.
+    Text with no known tag at its start or end is returned unchanged.
     """
     lookup = {name.lower(): instr for name, instr in instructions.items()}
-    tags = find_tags(text, lookup, prefix)
+    leading, trailing = _tag_groups(text, set(lookup), prefix)
+    tags = _names(leading + trailing, prefix)
     if not tags:
         return text
 
-    pattern = _tag_pattern(prefix)
-    known = set(lookup)
-    kept: list[str] = []
-    for line in text.split("\n"):
-        new_line, had_tags = _remove_tags_from_line(line, pattern, known)
-        if had_tags and not new_line.strip():
-            continue                                    # the line held only tags
-        kept.append(new_line)
-
+    start = leading[-1].end() if leading else 0
+    end = trailing[0].start() if trailing else len(text)
+    lines = text[start:end].split("\n")
+    if leading:
+        lines[0] = lines[0].lstrip(" \t")      # the gap after the last leading tag
     # Drop blank lines at the start but keep the first line's indentation (e.g. pasted code).
-    while kept and not kept[0].strip():
-        kept.pop(0)
-    body = "\n".join(kept).rstrip()
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    body = "\n".join(lines).rstrip()
     appended = "\n".join(lookup[t] for t in tags)
     return f"{body}\n\n{appended}" if body else appended

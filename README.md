@@ -66,8 +66,10 @@ uv run prompt-decorators
 | Edit or delete decorators | menu bar icon → *Open decorators.json* |
 | Quit | menu bar icon → *Quit Prompt Decorators* |
 
-Tags can go anywhere in the prompt and can be combined freely. Only defined tags are
-touched: `Hello!`, `a!b` or an unknown `!foo` stay as they are. Your clipboard is restored
+Put tags at the start or the end of the prompt (or both), on the same line or on their own
+lines, and combine them freely: `!short Explain DNS !table`. A tag in the middle of the
+text is left as written, and so are `Hello!`, `a!b` and an unknown `!foo`, which also ends
+a group of tags. Your clipboard is restored
 after each expansion. A beep means nothing was expanded (empty field, no text, a broken
 `decorators.json`, or missing permission).
 
