@@ -154,6 +154,10 @@ No pop-ups appear while you type, so focus is never stolen from browsers or edit
 
 - **Whole field:** Cmd+A selects everything in the focused field. In code editors that is
   the whole file — use the hotkey in chat or prompt fields. Undo with Cmd+Z.
+- **Terminals:** in Terminal, iTerm2, Ghostty, Warp, kitty, Alacritty, WezTerm and similar
+  apps the hotkey only beeps. There Cmd+A selects the whole window, not your input line, so
+  CLI tools like Claude Code in a terminal are not supported. In Claude Code's input in the
+  desktop app or an IDE, put tags at the end: a `!` at the start switches it to shell mode.
 - **Hotkey clash:** while the app runs, Cmd+Shift+E belongs to it (e.g. VS Code's
   *Show Explorer* shortcut stops working).
 - **Keyboard layouts:** QWERTY, QWERTZ and Polish layouts work. AZERTY and Dvorak are not
