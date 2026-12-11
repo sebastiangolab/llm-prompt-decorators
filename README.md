@@ -62,7 +62,7 @@ uv run prompt-decorators
 | Action | How |
 |---|---|
 | Expand the tags in the focused text field | **Cmd+Shift+E** |
-| Show the cheatsheet (list, copy a tag, add a decorator) | **Cmd+Option+E** or menu bar icon → *Show Cheatsheet* |
+| Show the cheatsheet (list, copy, add, edit or delete decorators) | **Cmd+Option+E** or menu bar icon → *Show Cheatsheet* |
 | Edit or delete decorators | menu bar icon → *Open decorators.json* |
 | Quit | menu bar icon → *Quit Prompt Decorators* |
 
@@ -100,7 +100,8 @@ printf '!short What is DNS?' | uv run prompt-decorators --expand
 
 ## Your own decorators
 
-Add them in the cheatsheet form, or edit the file directly:
+In the cheatsheet click **+ Add Tag**, double-click any cell to edit it, and copy a tag
+with Cmd+C or the right-click menu. Or edit the file directly:
 
 ```
 ~/Library/Application Support/PromptDecorators/decorators.json
@@ -181,7 +182,7 @@ dist/PromptDecorators.app/Contents/MacOS/PromptDecorators --check   # smoke-test
 | `src/prompt_decorators/clipboard_hotkey.py` | Hotkey, clipboard snapshot/restore, synthetic keys |
 | `src/prompt_decorators/permissions.py` | Accessibility check |
 | `src/prompt_decorators/menu_bar.py` | Menu bar icon, menu, startup alert |
-| `src/prompt_decorators/cheatsheet_window.py` | Cheatsheet window and add form |
+| `src/prompt_decorators/cheatsheet_window.py` | Cheatsheet window: editable table of decorators |
 | `packaging/PromptDecorators.spec` | PyInstaller bundle (`LSUIElement`, bundled defaults) |
 | `.github/workflows/build-mac.yml` | Tests + builds for arm64 and Intel; releases on `v*` tags |
 
