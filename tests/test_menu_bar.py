@@ -58,3 +58,31 @@ def test_expand_hotkey_ignored_while_our_window_is_active(tmp_path):
     app.on_expand_hotkey(expander=type("E", (), {"run": lambda self: runs.append(1)})(),
                          beep=lambda: beeps.append(1))
     assert runs == [] and beeps == [1]
+
+
+class _SlowExpander:
+    """Each run takes `duration` on the fake clock, like a copy that times out in an empty field."""
+
+    def __init__(self, clock: list[float], duration: float) -> None:
+        self.clock, self.duration, self.runs = clock, duration, 0
+
+    def run(self):
+        from prompt_decorators.clipboard_hotkey import ExpandResult
+        self.runs += 1
+        self.clock[0] += self.duration
+        return ExpandResult.NOTHING_COPIED
+
+
+def test_presses_queued_during_an_expansion_are_dropped(tmp_path):
+    now = [100.0]
+    app = MenuBarApp(tmp_path, is_trusted=lambda: True, app_is_active=lambda: False,
+                     clock=lambda: now[0])
+    expander, beeps = _SlowExpander(now, 2.0), []
+    for _ in range(5):   # rage-clicking: the queued presses arrive right after the first run
+        app.on_expand_hotkey(expander, beep=lambda: beeps.append(1))
+        now[0] += 0.01
+    assert expander.runs == 1 and len(beeps) == 1
+
+    now[0] += 1.0        # a deliberate press later still works
+    app.on_expand_hotkey(expander, beep=lambda: beeps.append(1))
+    assert expander.runs == 2

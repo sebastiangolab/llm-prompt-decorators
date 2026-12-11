@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -98,12 +99,20 @@ def _app_is_active() -> bool:
     return bool(NSApp() is not None and NSApp().isActive())
 
 
+# Hotkey presses made while an expansion blocks the main thread are delivered right after
+# it ends; presses this soon after the last one finished are dropped instead of replayed.
+HOTKEY_COOLDOWN = 0.3
+
+
 class MenuBarApp:
     def __init__(self, user_dir: Path, *, is_trusted: Callable[[], bool] = permissions.is_trusted,
-                 app_is_active: Callable[[], bool] = _app_is_active) -> None:
+                 app_is_active: Callable[[], bool] = _app_is_active,
+                 clock: Callable[[], float] = time.monotonic) -> None:
         self.user_dir = user_dir
         self._is_trusted = is_trusted
         self._app_is_active = app_is_active
+        self._clock = clock
+        self._ignore_hotkey_until = float("-inf")
         self.status_item = None
         self._cheatsheet: CheatsheetWindow | None = None
         self._hotkeys: list[object] = []   # keep registrations alive
@@ -184,13 +193,18 @@ class MenuBarApp:
             self._ask_for_permission()
 
     def on_expand_hotkey(self, expander, beep: Callable[[], None]) -> None:
+        if self._clock() < self._ignore_hotkey_until:
+            return   # queued up while the previous expansion ran (rage-clicking)
         if self._app_is_active():
             # Our own window is in front: the expander would block the run loop that
             # has to process its synthetic copy, freezing the UI until the timeout.
             beep()
             return
-        handle_hotkey(expander, is_trusted=self._is_trusted,
-                      request_trust=permissions.request_trust, beep=beep)
+        try:
+            handle_hotkey(expander, is_trusted=self._is_trusted,
+                          request_trust=permissions.request_trust, beep=beep)
+        finally:
+            self._ignore_hotkey_until = self._clock() + HOTKEY_COOLDOWN
 
     def _ask_for_permission(self) -> None:
         alert = NSAlert.alloc().init()
