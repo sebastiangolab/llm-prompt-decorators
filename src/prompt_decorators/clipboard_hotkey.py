@@ -113,6 +113,7 @@ class Expander:
         *,
         copy_timeout: float = 2.0,   # generous: a copy landing after we give up would never be undone
         paste_delay: float = 0.8,    # busy browser/Electron apps read the clipboard late
+        retry_after: float = 0.5,    # an open autocomplete popup eats the first select-all
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -121,6 +122,8 @@ class Expander:
         self._load_config = load_config
         self._copy_timeout = copy_timeout
         self._paste_delay = paste_delay
+        self._retry_after = retry_after
+        self._retried_at: float | None = None
         self._sleep = sleep
         self._clock = clock
 
@@ -131,6 +134,7 @@ class Expander:
 
         snap = clip.snapshot()
         before = clip.change_count()
+        self._retried_at = None
         keys.press(Key.SELECT_ALL)
         keys.press(Key.COPY)
         changed, text = self._wait_for_copied_text(before)
@@ -151,21 +155,38 @@ class Expander:
             keys.press(Key.PASTE)
             self._sleep(self._paste_delay)  # the target app reads the clipboard asynchronously
         finally:
+            self._wait_out_retried_copy()
             clip.restore(snap)
         return ExpandResult.EXPANDED
 
+    def _wait_out_retried_copy(self) -> None:
+        """After a retry two copies may be in flight: restore only once the second could have landed."""
+        if self._retried_at is not None:
+            remaining = self._retried_at + self._copy_timeout - self._clock()
+            if remaining > 0:
+                self._sleep(remaining)
+
     def _wait_for_copied_text(self, before: int) -> tuple[bool, str | None]:
         """Poll until the copy has written text. Returns (clipboard changed?, text or None)."""
-        deadline = self._clock() + self._copy_timeout
-        changed = False
+        start = self._clock()
+        deadline = start + self._copy_timeout
+        changed = retried = False
         while True:
             if self._clipboard.change_count() != before:
                 changed = True
                 text = self._clipboard.get_text()
                 if text is not None:   # apps clear first, then write: wait for the text itself
                     return True, text
-            if self._clock() >= deadline:
+            now = self._clock()
+            if now >= deadline:
                 return changed, None
+            if not changed and not retried and now - start >= self._retry_after:
+                # Still untouched: the first keys most likely only closed a popup. Retry
+                # only now, so a slow app's copy cannot land late twice.
+                retried = True
+                self._retried_at = now
+                self._keyboard.press(Key.SELECT_ALL)
+                self._keyboard.press(Key.COPY)
             self._sleep(0.01)
 
 

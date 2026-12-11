@@ -11,8 +11,10 @@ class FakeSystem:
     """A text field, a clipboard and a clock, driven by fake key presses."""
 
     def __init__(self, field, clipboard_text, copy_works=True, config_error=False,
-                 copy_delay=0.0, clear_first=False, fail_on=None):
+                 copy_delay=0.0, clear_first=False, fail_on=None, popup=False):
         self.field = field
+        self.popup = popup                # an autocomplete popup eats the next key press
+        self.selected = False
         self.copy_delay = copy_delay      # app writes the copy this long after Cmd+C
         self.clear_first = clear_first    # app clears the pasteboard before writing the text
         self.fail_on = fail_on            # key whose press raises
@@ -41,6 +43,7 @@ class FakeSystem:
         return [dict(item) for item in self.clipboard]
 
     def restore(self, snap):
+        self._tick()                      # anything due has landed by now
         self.restored_at.append(self.now)
         self.clipboard = [dict(item) for item in snap]
         self.count += 1
@@ -64,7 +67,14 @@ class FakeSystem:
         self.log.append(key)
         if key is self.fail_on:
             raise RuntimeError("key post failed")
-        if key is Key.COPY and self.copy_works:
+        if self.popup:
+            self.popup = False            # the press only closes the popup
+            return
+        if key is Key.SELECT_ALL:
+            self.selected = True
+        elif key is Key.DESELECT:
+            self.selected = False
+        if key is Key.COPY and self.copy_works and self.selected:
             field = self.field
             if self.clear_first:
                 self.clipboard, self.count = [], self.count + 1
@@ -113,8 +123,30 @@ def test_nothing_copied_times_out_without_paste():
     s = FakeSystem(field="", clipboard_text="old", copy_works=False)
     assert s.expander().run() is ExpandResult.NOTHING_COPIED
     assert s.clipboard_text() == "old"
-    assert s.log == ["wait", Key.SELECT_ALL, Key.COPY, Key.DESELECT]
+    assert s.log == ["wait", Key.SELECT_ALL, Key.COPY, Key.SELECT_ALL, Key.COPY, Key.DESELECT]
     assert s.now <= 2.1
+
+
+def test_retries_once_when_a_popup_eats_the_first_select_all():
+    s = FakeSystem(field="!short Q", clipboard_text="old", popup=True)
+    assert s.expander().run() is ExpandResult.EXPANDED
+    assert s.field == "Q\n\nBe short."
+    assert s.clipboard_text() == "old"
+    assert s.log == ["wait", Key.SELECT_ALL, Key.COPY, Key.SELECT_ALL, Key.COPY, Key.PASTE]
+
+
+def test_slow_copy_with_retry_cannot_overwrite_the_restored_clipboard():
+    s = FakeSystem(field="!short Q", clipboard_text="old", copy_delay=0.6)
+    assert s.expander().run() is ExpandResult.EXPANDED
+    assert s.log.count(Key.COPY) == 2           # the slow first copy triggered the retry
+    assert s.restored_at[-1] >= 0.5 + 2.0        # after the retried copy's window closed
+    assert s.clipboard_text() == "old"
+
+
+def test_no_retry_when_the_copy_arrives_in_time():
+    s = FakeSystem(field="!short Q", clipboard_text="old", copy_delay=0.2)
+    assert s.expander().run() is ExpandResult.EXPANDED
+    assert s.log.count(Key.COPY) == 1
 
 
 def test_config_error_raised_before_any_key():
