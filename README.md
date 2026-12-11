@@ -198,7 +198,9 @@ dist/PromptDecorators.app/Contents/MacOS/PromptDecorators --check   # smoke-test
 | `src/prompt_decorators/cheatsheet_window.py` | Cheatsheet window: editable table of decorators |
 | `src/prompt_decorators/settings.py` | Shortcut settings: defaults, load/save, validation |
 | `src/prompt_decorators/settings_window.py` | Settings window: shortcut recorder, restore defaults |
-| `packaging/PromptDecorators.spec` | PyInstaller bundle (`LSUIElement`, bundled defaults) |
+| `packaging/PromptDecorators.spec` | PyInstaller bundle (`LSUIElement`, bundled defaults, icon) |
+| `src/prompt_decorators/icons.py` | Speech bubble and sparkle shapes; the menu bar icon |
+| `scripts/make_icon.py` | Draws the app icon and writes `packaging/AppIcon.icns` |
 | `.github/workflows/build-mac.yml` | Tests + builds for arm64 and Intel; releases on `v*` tags |
 
 ### Releasing

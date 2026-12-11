@@ -18,7 +18,6 @@ from AppKit import (
     NSBeep,
     NSEventModifierFlagCommand,
     NSEventModifierFlagOption,
-    NSImage,
     NSMenu,
     NSMenuItem,
     NSObject,
@@ -39,6 +38,7 @@ from prompt_decorators.clipboard_hotkey import (
     handle_hotkey,
     register_hotkey,
 )
+from prompt_decorators.icons import menu_bar_image
 from prompt_decorators.config import USER_FILE_NAME, ensure_user_file, load_config
 from prompt_decorators.settings import (
     CMD,
@@ -202,13 +202,7 @@ class MenuBarApp:
 
     def create_status_item(self) -> None:
         item = NSStatusBar.systemStatusBar().statusItemWithLength_(NSVariableStatusItemLength)
-        image = NSImage.imageWithSystemSymbolName_accessibilityDescription_(
-            "wand.and.stars", "Prompt Decorators")
-        if image is not None:
-            image.setTemplate_(True)   # follows light/dark menu bar
-            item.button().setImage_(image)
-        else:
-            item.button().setTitle_("!")
+        item.button().setImage_(menu_bar_image())   # template: follows light/dark menu bar
         item.setMenu_(self.menu)
         self.status_item = item
 
