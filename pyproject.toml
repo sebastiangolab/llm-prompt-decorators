@@ -1,6 +1,6 @@
 [project]
 name = "prompt-decorators"
-version = "0.1.0"
+version = "0.2.0"
 description = "Expand !tags in any macOS text field into LLM answer-style instructions"
 license = "MIT"
 license-files = ["LICENSE"]
