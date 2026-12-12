@@ -74,6 +74,9 @@ a group of tags. Your clipboard is restored
 after each expansion. A beep means nothing was expanded (empty field, no text, a broken
 `decorators.json`, or missing permission).
 
+Only one copy of the app runs at a time. Starting a second one (for example `uv run` while
+the downloaded app is open) shows a message and quits; the first copy keeps running.
+
 From the terminal you can also expand text without the app:
 
 ```sh
