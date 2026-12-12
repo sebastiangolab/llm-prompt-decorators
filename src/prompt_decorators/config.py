@@ -7,7 +7,9 @@ import os
 import re
 import shutil
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 USER_DATA_DIR = Path.home() / "Library" / "Application Support" / "PromptDecorators"
@@ -83,6 +85,21 @@ def ensure_user_file(user_dir: Path = USER_DATA_DIR, default_path: Path | None =
     return path
 
 
+def restore_defaults(path: Path, default_path: Path | None = None,
+                     now: Callable[[], datetime] = datetime.now) -> Path:
+    """Back up the user's file next to it, then replace it with the defaults; return the backup."""
+    backup = path.with_name(f"decorators.backup-{now():%Y%m%d-%H%M%S}.json")
+    shutil.copyfile(path, backup)
+    tmp = path.with_name(f".decorators-restore-{os.getpid()}.tmp")
+    try:
+        shutil.copyfile(default_path or default_decorators_path(), tmp)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    return backup
+
+
 def save_config(config: Config, path: Path) -> None:
     """Write the config as readable UTF-8 JSON, atomically (temp file + rename)."""
     data = {
@@ -103,17 +120,53 @@ def save_config(config: Config, path: Path) -> None:
         raise
 
 
-def add_decorator(config: Config, name: str, description: str, instruction: str) -> Config:
-    """Return a new Config with one more decorator; raise ValueError with a readable message."""
+def _check_name(config: Config, name: str, *, current: str | None = None) -> str:
     name = name.strip().lower()
-    instruction = instruction.strip()
     if not _NAME_RE.match(name):
         raise ValueError(
             "Name may only contain lowercase letters, digits, '-' and '_' "
             f"(without the {config.prefix} prefix)."
         )
-    if name in config.decorators:
+    if name != current and name in config.decorators:
         raise ValueError(f'A decorator named "{name}" already exists.')
+    return name
+
+
+def _check_instruction(instruction: str) -> str:
+    instruction = instruction.strip()
     if not instruction:
         raise ValueError("Instruction must not be empty.")
+    return instruction
+
+
+def _require(config: Config, name: str) -> None:
+    if name not in config.decorators:
+        raise ValueError(f'There is no decorator named "{name}".')
+
+
+def add_decorator(config: Config, name: str, description: str, instruction: str) -> Config:
+    """Return a new Config with one more decorator; raise ValueError with a readable message."""
+    name = _check_name(config, name)
+    instruction = _check_instruction(instruction)
     return Config(config.prefix, {**config.decorators, name: Decorator(description.strip(), instruction)})
+
+
+def update_decorator(config: Config, current: str, *, name: str | None = None,
+                     description: str | None = None, instruction: str | None = None) -> Config:
+    """Return a new Config with one decorator renamed and/or changed, in the same position."""
+    _require(config, current)
+    old = config.decorators[current]
+    new_name = current if name is None else _check_name(config, name, current=current)
+    changed = Decorator(
+        old.description if description is None else description.strip(),
+        old.instruction if instruction is None else _check_instruction(instruction),
+    )
+    decorators = {(new_name if key == current else key): (changed if key == current else value)
+                  for key, value in config.decorators.items()}
+    return Config(config.prefix, decorators)
+
+
+def remove_decorator(config: Config, name: str) -> Config:
+    """Return a new Config without one decorator."""
+    _require(config, name)
+    return Config(config.prefix, {k: v for k, v in config.decorators.items() if k != name})

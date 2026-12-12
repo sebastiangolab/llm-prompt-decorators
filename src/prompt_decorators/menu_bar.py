@@ -18,7 +18,6 @@ from AppKit import (
     NSBeep,
     NSEventModifierFlagCommand,
     NSEventModifierFlagOption,
-    NSImage,
     NSMenu,
     NSMenuItem,
     NSObject,
@@ -33,15 +32,24 @@ from PyObjCTools import AppHelper
 from prompt_decorators import permissions
 from prompt_decorators.cheatsheet_window import CheatsheetModel, CheatsheetWindow
 from prompt_decorators.clipboard_hotkey import (
-    CHEATSHEET_HOTKEY,
-    EXPAND_HOTKEY,
     Expander,
     MacClipboard,
     MacKeyboard,
     handle_hotkey,
     register_hotkey,
 )
+from prompt_decorators.icons import menu_bar_image
 from prompt_decorators.config import USER_FILE_NAME, ensure_user_file, load_config
+from prompt_decorators.settings import (
+    CMD,
+    CONTROL,
+    OPTION,
+    SETTINGS_FILE_NAME,
+    SHIFT,
+    Settings,
+    load_settings,
+)
+from prompt_decorators.settings_window import SettingsModel, SettingsWindow
 
 GRANT_TITLE = "Grant Accessibility Permission…"
 
@@ -67,6 +75,9 @@ class _MenuTarget(NSObject):
 
     def showCheatsheet_(self, sender):
         self.owner.show_cheatsheet()
+
+    def showSettings_(self, sender):
+        self.owner.show_settings()
 
     def openUserFile_(self, sender):
         self.owner.open_user_file()
@@ -133,7 +144,8 @@ class MenuBarApp:
     def __init__(self, user_dir: Path, *, is_trusted: Callable[[], bool] = permissions.is_trusted,
                  app_is_active: Callable[[], bool] = _app_is_active,
                  clock: Callable[[], float] = time.monotonic,
-                 frontmost_bundle_id: Callable[[], str | None] = _frontmost_bundle_id) -> None:
+                 frontmost_bundle_id: Callable[[], str | None] = _frontmost_bundle_id,
+                 register: Callable[..., object] = register_hotkey) -> None:
         self.user_dir = user_dir
         self._is_trusted = is_trusted
         self._app_is_active = app_is_active
@@ -141,8 +153,12 @@ class MenuBarApp:
         self._frontmost_bundle_id = frontmost_bundle_id
         self._ignore_hotkey_until = float("-inf")
         self.status_item = None
+        self._register = register
         self._cheatsheet: CheatsheetWindow | None = None
+        self._settings_window: SettingsWindow | None = None
         self._hotkeys: list[object] = []   # keep registrations alive
+        self._settings: Settings | None = None
+        self._expander = None
         self._target = _MenuTarget.alloc().initWithOwner_(self)
         self.menu = self._build_menu()
 
@@ -153,10 +169,11 @@ class MenuBarApp:
         menu.setAutoenablesItems_(False)
         menu.setDelegate_(self._target)
 
-        show = self._item("Show Cheatsheet", "showCheatsheet:", "e")
-        show.setKeyEquivalentModifierMask_(NSEventModifierFlagCommand | NSEventModifierFlagOption)
-        menu.addItem_(show)
+        self._show_item = self._item("Show Cheatsheet", "showCheatsheet:", "e")
+        self._show_item.setKeyEquivalentModifierMask_(NSEventModifierFlagCommand | NSEventModifierFlagOption)
+        menu.addItem_(self._show_item)
         menu.addItem_(self._item(f"Open {USER_FILE_NAME}", "openUserFile:"))
+        menu.addItem_(self._item("Settings…", "showSettings:", ","))
         self._grant_separator = NSMenuItem.separatorItem()
         menu.addItem_(self._grant_separator)
         self._grant_item = self._item(GRANT_TITLE, "grantPermission:")
@@ -185,13 +202,7 @@ class MenuBarApp:
 
     def create_status_item(self) -> None:
         item = NSStatusBar.systemStatusBar().statusItemWithLength_(NSVariableStatusItemLength)
-        image = NSImage.imageWithSystemSymbolName_accessibilityDescription_(
-            "wand.and.stars", "Prompt Decorators")
-        if image is not None:
-            image.setTemplate_(True)   # follows light/dark menu bar
-            item.button().setImage_(image)
-        else:
-            item.button().setTitle_("!")
+        item.button().setImage_(menu_bar_image())   # template: follows light/dark menu bar
         item.setMenu_(self.menu)
         self.status_item = item
 
@@ -205,19 +216,57 @@ class MenuBarApp:
             self._cheatsheet = CheatsheetWindow(CheatsheetModel(self.user_file(), _PlainClipboard()))
         self._cheatsheet.show()
 
+    def show_settings(self) -> None:
+        if self._settings_window is None:
+            model = SettingsModel(self.user_dir / SETTINGS_FILE_NAME, self.user_file(),
+                                  apply=self.apply_settings, on_restored=self._decorators_restored)
+            self._settings_window = SettingsWindow(model, pause=self.pause_hotkeys,
+                                                   resume=self.resume_hotkeys)
+        self._settings_window.show()
+
+    def _decorators_restored(self) -> None:
+        if self._cheatsheet is not None and self._cheatsheet.window is not None \
+                and self._cheatsheet.window.isVisible():
+            self._cheatsheet.show()
+
     def open_user_file(self) -> None:
         subprocess.run(["open", "-t", str(self.user_file())], check=False)  # default text editor
 
     def start(self) -> None:
         self.create_status_item()
-        expander = Expander(MacClipboard(), MacKeyboard(), lambda: load_config(self.user_file()))
-        self._hotkeys.append(register_hotkey(
-            lambda: self.on_expand_hotkey(expander, NSBeep),
-            virtual_key=EXPAND_HOTKEY[0], modifiers=EXPAND_HOTKEY[1]))
-        self._hotkeys.append(register_hotkey(
-            self.show_cheatsheet, virtual_key=CHEATSHEET_HOTKEY[0], modifiers=CHEATSHEET_HOTKEY[1]))
+        self._expander = Expander(MacClipboard(), MacKeyboard(), lambda: load_config(self.user_file()))
+        settings, error = load_settings(self.user_dir / SETTINGS_FILE_NAME)
+        if error:
+            print(error, file=sys.stderr)
+        self.apply_settings(settings)
         if not self._is_trusted():
             self._ask_for_permission()
+
+    # --- hotkeys ------------------------------------------------------------
+
+    def apply_settings(self, settings: Settings) -> None:
+        """(Re-)register both global hotkeys and show the cheatsheet one in the menu."""
+        self._settings = settings
+        self.pause_hotkeys()
+        self.resume_hotkeys()
+        key = settings.cheatsheet.key
+        self._show_item.setKeyEquivalent_(key.lower() if len(key) == 1 else "")
+        self._show_item.setKeyEquivalentModifierMask_(_ns_modifier_flags(settings.cheatsheet.modifiers))
+
+    def pause_hotkeys(self) -> None:
+        for registration in self._hotkeys:
+            registration.unregister()
+        self._hotkeys.clear()
+
+    def resume_hotkeys(self) -> None:
+        if self._settings is None or self._hotkeys:
+            return
+        expand, cheatsheet = self._settings.expand, self._settings.cheatsheet
+        self._hotkeys.append(self._register(
+            lambda: self.on_expand_hotkey(self._expander, NSBeep),
+            virtual_key=expand.key_code, modifiers=expand.modifiers))
+        self._hotkeys.append(self._register(
+            self.show_cheatsheet, virtual_key=cheatsheet.key_code, modifiers=cheatsheet.modifiers))
 
     def on_expand_hotkey(self, expander, beep: Callable[[], None]) -> None:
         if self._clock() < self._ignore_hotkey_until:
@@ -236,12 +285,15 @@ class MenuBarApp:
         finally:
             self._ignore_hotkey_until = self._clock() + HOTKEY_COOLDOWN
 
+    def _expand_display(self) -> str:
+        return self._settings.expand.display() if self._settings else "the expand shortcut"
+
     def _ask_for_permission(self) -> None:
         alert = NSAlert.alloc().init()
         alert.setMessageText_("Accessibility permission needed")
         alert.setInformativeText_(
             "Prompt Decorators needs Accessibility access to select, copy and paste text "
-            "in other apps when you press Cmd+Shift+E.\n\nTurn it on in System Settings > "
+            f"in other apps when you press {self._expand_display()}.\n\nTurn it on in System Settings > "
             "Privacy & Security > Accessibility. When running from a terminal, allow the "
             "terminal app instead.")
         alert.addButtonWithTitle_("Open Settings")
@@ -249,6 +301,14 @@ class MenuBarApp:
         NSApp().activateIgnoringOtherApps_(True)
         if alert.runModal() == NSAlertFirstButtonReturn:
             permissions.open_accessibility_settings()
+
+
+def _ns_modifier_flags(carbon: int) -> int:
+    flags = 0
+    for mask, ns in ((CMD, 1 << 20), (SHIFT, 1 << 17), (OPTION, 1 << 19), (CONTROL, 1 << 18)):
+        if carbon & mask:
+            flags |= ns
+    return flags
 
 
 def run_app(user_dir: Path) -> int:
