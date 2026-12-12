@@ -47,6 +47,22 @@ platform's own settings.
    ```
 4. Grant Accessibility permission when asked (see [Permissions](#permissions)).
 
+### Update
+
+1. Quit the running app: menu bar icon → **Quit Prompt Decorators**.
+2. Download the new zip from **Releases** and replace `PromptDecorators.app` in
+   `Applications` with the new one. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+3. The new download is blocked on first launch again, the same way as at install
+   (step 3 above).
+4. **Allow it again in Accessibility.** macOS may treat the new version as a different app,
+   so the permission alert appears even though the switch for *PromptDecorators* looks on.
+   Toggling the switch does not help: open **System Settings → Privacy & Security →
+   Accessibility**, select *PromptDecorators*, click **−** to remove it, then start the app
+   and allow it again.
+
+Your decorators and settings stay as they were: they live in
+`~/Library/Application Support/PromptDecorators/`, not inside the app.
+
 ### Run from source (developers)
 
 Requires [uv](https://docs.astral.sh/uv/). uv downloads the pinned Python (3.13) itself.
@@ -148,8 +164,8 @@ macOS must allow the app to send the select-all / copy / paste keystrokes:
 - **From source (`uv run`):** enable the **terminal app** you run it from (Terminal,
   iTerm2, VS Code…), not Python.
 - **After updating the `.app`** macOS may treat the new build as a different app (it is
-  signed ad hoc, not with a developer certificate). If expansion stops working, remove
-  *PromptDecorators* from the Accessibility list and add it again.
+  signed ad hoc, not with a developer certificate), so the permission has to be given
+  again. See [Update](#update), step 4.
 
 No Input Monitoring permission is needed: the hotkey is registered with the system's
 hotkey API, not by watching every keystroke.
