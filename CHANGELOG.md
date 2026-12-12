@@ -6,6 +6,8 @@ All notable changes to Prompt Decorators are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
 ### Added
 - Only one copy of the app runs at a time. Starting a second one, for example `uv run`
   while the downloaded app is open, shows a message and quits.
@@ -48,6 +50,7 @@ All notable changes to Prompt Decorators are listed here. The format follows
 - `.app` builds for Apple Silicon and Intel, published by GitHub Actions on
   version tags.
 
-[Unreleased]: https://github.com/sebastiangolab/llm-prompt-decorators/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/sebastiangolab/llm-prompt-decorators/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/sebastiangolab/llm-prompt-decorators/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/sebastiangolab/llm-prompt-decorators/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/sebastiangolab/llm-prompt-decorators/releases/tag/v0.1.0
