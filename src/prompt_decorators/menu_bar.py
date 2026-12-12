@@ -174,7 +174,7 @@ class MenuBarApp:
         self._show_item.setKeyEquivalentModifierMask_(NSEventModifierFlagCommand | NSEventModifierFlagOption)
         menu.addItem_(self._show_item)
         menu.addItem_(self._item(f"Open {USER_FILE_NAME}", "openUserFile:"))
-        menu.addItem_(self._item("Settings…", "showSettings:", ","))
+        menu.addItem_(self._item("Settings…", "showSettings:"))
         self._grant_separator = NSMenuItem.separatorItem()
         menu.addItem_(self._grant_separator)
         self._grant_item = self._item(GRANT_TITLE, "grantPermission:")

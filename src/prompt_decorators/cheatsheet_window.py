@@ -254,10 +254,6 @@ class _Bridge(NSObject):
         if self.owner.select_clicked_row():
             self.owner.copy_selected()
 
-    def menuEdit_(self, sender):
-        if self.owner.select_clicked_row():
-            self.owner.edit_selected()
-
     def menuDelete_(self, sender):
         if self.owner.select_clicked_row():
             self.owner.delete_selected()
@@ -339,11 +335,6 @@ class CheatsheetWindow:
         tag = self.model.copy_tag(index).strip()
         self._set_status(f"Copied {tag} - paste it into your prompt.")
 
-    def edit_selected(self) -> None:
-        index = self.table.selectedRow()
-        if index >= 0:
-            self.table.editColumn_row_withEvent_select_(0, index, None, True)
-
     def delete_selected(self) -> None:
         index = self.table.selectedRow()
         if index < 0:
@@ -420,8 +411,7 @@ class CheatsheetWindow:
 
     def _context_menu(self):
         menu = NSMenu.alloc().init()
-        for title, action in (("Copy Tag", "menuCopy:"), ("Edit", "menuEdit:"), (None, None),
-                              ("Delete…", "menuDelete:")):
+        for title, action in (("Copy Tag", "menuCopy:"), (None, None), ("Delete…", "menuDelete:")):
             if title is None:
                 menu.addItem_(NSMenuItem.separatorItem())
                 continue

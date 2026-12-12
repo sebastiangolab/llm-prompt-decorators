@@ -161,7 +161,7 @@ def test_cmd_c_in_the_table_copies_the_selected_tag(win, clip):
 def test_context_menu_acts_on_the_clicked_row(win, clip):
     win.show()
     titles = [str(i.title()) for i in win.table.menu().itemArray() if not i.isSeparatorItem()]
-    assert titles == ["Copy Tag", "Edit", "Delete…"]
+    assert titles == ["Copy Tag", "Delete…"]
 
 
 def _key(code, chars):

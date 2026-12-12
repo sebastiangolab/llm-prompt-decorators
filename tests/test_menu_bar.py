@@ -145,3 +145,9 @@ def test_pause_and_resume_hotkeys_while_recording(tmp_path):
     assert [e[0] for e in log] == ["unregister", "unregister"]
     app.resume_hotkeys()
     assert [e[0] for e in log[2:]] == ["register", "register"]
+
+
+def test_settings_menu_item_has_no_shortcut(tmp_path):
+    app = MenuBarApp(tmp_path, is_trusted=lambda: True)
+    settings = [i for i in app.menu.itemArray() if str(i.title()) == "Settings…"][0]
+    assert str(settings.keyEquivalent()) == ""
