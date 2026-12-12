@@ -206,13 +206,18 @@ dist/PromptDecorators.app/Contents/MacOS/PromptDecorators --check   # smoke-test
 
 ### Releasing
 
-Bump `version` in `pyproject.toml` (the only place it is stored), refresh the lockfile,
-commit, then push a matching tag:
+1. In `CHANGELOG.md`, move the entries under *Unreleased* to a new version heading with
+   today's date, and update the compare links at the bottom.
+2. Bump `version` in `pyproject.toml` (the only place it is stored) and refresh the
+   lockfile.
+3. Commit and push, and only then tag. The build fails if the tag does not match the
+   version in `pyproject.toml`.
 
 ```sh
 uv lock
-git commit -am "Release 0.1.1"
-git tag v0.1.1 && git push origin main v0.1.1
+git commit -am "chore: release 0.2.1"
+git push origin main
+git tag v0.2.1 && git push origin v0.2.1
 ```
 
 GitHub Actions tests and builds both architectures and attaches the two zips to a new
