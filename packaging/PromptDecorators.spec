@@ -28,6 +28,7 @@ coll = COLLECT(exe, a.binaries, a.datas, name="PromptDecorators")
 app = BUNDLE(
     coll,
     name="PromptDecorators.app",
+    icon=str(ROOT / "packaging" / "AppIcon.icns"),   # drawn by scripts/make_icon.py
     bundle_identifier="io.github.promptdecorators",
     version=VERSION,
     info_plist={

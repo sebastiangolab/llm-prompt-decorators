@@ -62,8 +62,9 @@ uv run prompt-decorators
 | Action | How |
 |---|---|
 | Expand the tags in the focused text field | **Cmd+Shift+E** |
-| Show the cheatsheet (list, copy a tag, add a decorator) | **Cmd+Option+E** or menu bar icon → *Show Cheatsheet* |
-| Edit or delete decorators | menu bar icon → *Open decorators.json* |
+| Show the cheatsheet (list, copy, add, edit or delete decorators) | **Cmd+Option+E** or menu bar icon → *Show Cheatsheet* |
+| Edit the decorators file in a text editor | menu bar icon → *Open decorators.json* |
+| Change the shortcuts, restore the default decorators | menu bar icon → *Settings…* |
 | Quit | menu bar icon → *Quit Prompt Decorators* |
 
 Put tags at the start or the end of the prompt (or both), on the same line or on their own
@@ -100,7 +101,9 @@ printf '!short What is DNS?' | uv run prompt-decorators --expand
 
 ## Your own decorators
 
-Add them in the cheatsheet form, or edit the file directly:
+In the cheatsheet click **+ Add Tag**, double-click any cell to edit it, and copy a tag
+with Cmd+C or the right-click menu. Select a tag and press Delete (or use **Delete…**) to
+remove it after a confirmation. Or edit the file directly:
 
 ```
 ~/Library/Application Support/PromptDecorators/decorators.json
@@ -121,6 +124,17 @@ Add them in the cheatsheet form, or edit the file directly:
 The file is created from the built-in defaults on first run and is never overwritten by
 updates. Changes apply on the next Cmd+Shift+E — no restart needed. To use another prefix
 (e.g. `;`), change `"prefix"`; decorator names stay the same.
+
+To start over, open **Settings… → Restore Default Decorators…**. After you confirm, the
+current file is saved next to it as `decorators.backup-<date>-<time>.json` and replaced with
+the built-in set.
+
+## Shortcuts
+
+Both shortcuts can be changed in **Settings…**: click a shortcut, press the new combination
+(it must include Cmd, Control or Option), or press Esc to cancel. **Reset Shortcuts** brings
+back Cmd+Shift+E and Cmd+Option+E. They are stored in `settings.json` next to
+`decorators.json`, so restoring the default decorators keeps them.
 
 ## Permissions
 
@@ -158,8 +172,9 @@ No pop-ups appear while you type, so focus is never stolen from browsers or edit
   apps the hotkey only beeps. There Cmd+A selects the whole window, not your input line, so
   CLI tools like Claude Code in a terminal are not supported. In Claude Code's input in the
   desktop app or an IDE, put tags at the end: a `!` at the start switches it to shell mode.
-- **Hotkey clash:** while the app runs, Cmd+Shift+E belongs to it (e.g. VS Code's
-  *Show Explorer* shortcut stops working).
+- **Hotkey clash:** while the app runs, its shortcuts belong to it (e.g. with the default
+  Cmd+Shift+E, VS Code's *Show Explorer* stops working). Pick another one in *Settings…*;
+  the app cannot tell whether another app already uses a combination.
 - **Keyboard layouts:** QWERTY, QWERTZ and Polish layouts work. AZERTY and Dvorak are not
   supported (the synthetic Cmd+A would arrive as a different shortcut).
 - **Slow apps:** the app waits up to 2 s for the copy and 0.8 s before restoring the
@@ -181,8 +196,12 @@ dist/PromptDecorators.app/Contents/MacOS/PromptDecorators --check   # smoke-test
 | `src/prompt_decorators/clipboard_hotkey.py` | Hotkey, clipboard snapshot/restore, synthetic keys |
 | `src/prompt_decorators/permissions.py` | Accessibility check |
 | `src/prompt_decorators/menu_bar.py` | Menu bar icon, menu, startup alert |
-| `src/prompt_decorators/cheatsheet_window.py` | Cheatsheet window and add form |
-| `packaging/PromptDecorators.spec` | PyInstaller bundle (`LSUIElement`, bundled defaults) |
+| `src/prompt_decorators/cheatsheet_window.py` | Cheatsheet window: editable table of decorators |
+| `src/prompt_decorators/settings.py` | Shortcut settings: defaults, load/save, validation |
+| `src/prompt_decorators/settings_window.py` | Settings window: shortcut recorder, restore defaults |
+| `packaging/PromptDecorators.spec` | PyInstaller bundle (`LSUIElement`, bundled defaults, icon) |
+| `src/prompt_decorators/icons.py` | Speech bubble and sparkle shapes; the menu bar icon |
+| `scripts/make_icon.py` | Draws the app icon and writes `packaging/AppIcon.icns` |
 | `.github/workflows/build-mac.yml` | Tests + builds for arm64 and Intel; releases on `v*` tags |
 
 ### Releasing

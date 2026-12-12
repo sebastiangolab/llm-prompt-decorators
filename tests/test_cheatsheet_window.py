@@ -30,11 +30,31 @@ def clip():
 
 
 @pytest.fixture
-def win(path, clip):
-    w = CheatsheetWindow(CheatsheetModel(path, clip))
+def confirms():
+    return []          # each entry: the question asked; the answer comes from `answer`
+
+
+@pytest.fixture
+def win(path, clip, confirms):
+    answer = {"yes": True}
+
+    def confirm(question):
+        confirms.append(question)
+        return answer["yes"]
+
+    w = CheatsheetWindow(CheatsheetModel(path, clip), confirm=confirm)
+    w.answer = answer
     yield w
     if w.window is not None:
         w.window.orderOut_(None)
+
+
+def _select(win, row):
+    win.table.selectRowIndexes_byExtendingSelection_(NSIndexSet.indexSetWithIndex_(row), False)
+
+
+def _column(win, ident):
+    return win.table.tableColumnWithIdentifier_(ident)
 
 
 def test_table_shows_all_rows(win):
@@ -49,23 +69,64 @@ def test_show_twice_reuses_one_window(win):
     assert win.window is first and win.table.numberOfRows() == 14
 
 
-def test_submit_adds_row_and_clears_form(win):
+def test_first_row_is_selected_on_show(win):
     win.show()
-    win.name_field.setStringValue_("haiku")
-    win.description_field.setStringValue_("d")
-    win.instruction_field.setStringValue_("Answer as a haiku.")
-    win.submit()
-    assert win.table.numberOfRows() == 15
-    assert win.name_field.stringValue() == "" and "!haiku" in win.status_label.stringValue()
+    assert win.table.selectedRow() == 0
 
 
-def test_submit_error_is_shown_and_fields_kept(win):
+def test_all_columns_are_editable_and_double_click_does_not_copy(win, clip):
     win.show()
-    win.name_field.setStringValue_("short")
-    win.instruction_field.setStringValue_("x")
-    win.submit()
+    assert all(c.isEditable() for c in win.table.tableColumns())
+    assert win.table.doubleAction() is None
+
+
+def test_editing_a_cell_saves_it(win, path):
+    win.show()
+    win.bridge.tableView_setObjectValue_forTableColumn_row_(
+        win.table, "Be brief.", _column(win, "instruction"), 1)
+    assert win.model.rows[1].instruction == "Be brief."
+    assert "Saved" in win.status_label.stringValue()
+
+
+def test_editing_error_is_shown_and_value_reverts(win):
+    win.show()
+    win.bridge.tableView_setObjectValue_forTableColumn_row_(win.table, "tldr", _column(win, "tag"), 1)
     assert "already exists" in win.status_label.stringValue()
-    assert win.name_field.stringValue() == "short" and win.table.numberOfRows() == 14
+    assert win.model.rows[1].tag == "!short"
+
+
+def test_add_tag_appends_an_empty_row_and_selects_it(win):
+    win.show()
+    win.add_tag()
+    assert win.table.numberOfRows() == 15 and win.table.selectedRow() == 14
+    assert "instruction" in win.status_label.stringValue()
+
+
+def test_add_tag_row_is_saved_when_complete(win):
+    win.show()
+    win.add_tag()
+    for ident, value in (("tag", "haiku"), ("instruction", "Answer as a haiku.")):
+        win.bridge.tableView_setObjectValue_forTableColumn_row_(win.table, value, _column(win, ident), 14)
+    assert win.model.rows[14].tag == "!haiku" and not win.model.is_draft(14)
+    assert "!haiku" in win.status_label.stringValue()
+
+
+def test_empty_draft_is_dropped_when_selection_moves_away(win):
+    win.show()
+    win.add_tag()
+    _select(win, 0)
+    assert win.table.numberOfRows() == 14
+
+
+def test_delete_asks_first_and_can_be_cancelled(win, confirms):
+    win.show()
+    _select(win, 1)
+    win.answer["yes"] = False
+    win.delete_selected()
+    assert win.table.numberOfRows() == 14 and "!short" in confirms[0]
+    win.answer["yes"] = True
+    win.delete_selected()
+    assert win.table.numberOfRows() == 13 and "!short" not in [r.tag for r in win.model.rows]
 
 
 def test_long_instruction_has_tooltip(win):
@@ -73,7 +134,7 @@ def test_long_instruction_has_tooltip(win):
     assert "Limit your answer" in win.tooltip_for_row(1)
 
 
-def test_broken_file_shows_error_and_disables_form(win, path):
+def test_broken_file_shows_error_and_disables_add(win, path):
     path.write_text("{", encoding="utf-8")
     win.show()
     assert win.table.numberOfRows() == 0
@@ -83,7 +144,46 @@ def test_broken_file_shows_error_and_disables_form(win, path):
 
 def test_copy_selected_uses_clipboard(win, clip):
     win.show()
-    win.table.selectRowIndexes_byExtendingSelection_(NSIndexSet.indexSetWithIndex_(0), False)
+    _select(win, 0)
     win.copy_selected()
     assert clip.texts == ["!oneline "]
     assert "!oneline" in win.status_label.stringValue()
+
+
+def test_cmd_c_in_the_table_copies_the_selected_tag(win, clip):
+    win.show()
+    _select(win, 1)
+    assert win.table.respondsToSelector_("copy:")
+    win.table.copy_(None)
+    assert clip.texts == ["!short "]
+
+
+def test_context_menu_acts_on_the_clicked_row(win, clip):
+    win.show()
+    titles = [str(i.title()) for i in win.table.menu().itemArray() if not i.isSeparatorItem()]
+    assert titles == ["Copy Tag", "Edit", "Delete…"]
+
+
+def _key(code, chars):
+    from AppKit import NSEvent, NSEventTypeKeyDown
+    return NSEvent.keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode_(
+        NSEventTypeKeyDown, (0, 0), 0, 0, 0, None, chars, chars, False, code)
+
+
+@pytest.mark.parametrize("code,chars", [(51, "\x7f"), (117, "")])   # ⌫ and forward delete
+def test_delete_key_deletes_the_selected_tag_after_confirming(win, confirms, code, chars):
+    win.show()
+    _select(win, 1)
+    win.answer["yes"] = False
+    win.table.keyDown_(_key(code, chars))
+    assert confirms == ["Delete !short?"] and win.table.numberOfRows() == 14
+    win.answer["yes"] = True
+    win.table.keyDown_(_key(code, chars))
+    assert win.table.numberOfRows() == 13 and "!short" not in [r.tag for r in win.model.rows]
+
+
+def test_other_keys_still_reach_the_table(win, confirms):
+    win.show()
+    _select(win, 1)
+    win.table.keyDown_(_key(125, ""))   # down arrow moves the selection
+    assert confirms == [] and win.table.selectedRow() == 2

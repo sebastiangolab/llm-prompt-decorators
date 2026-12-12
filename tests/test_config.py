@@ -8,7 +8,9 @@ from prompt_decorators.config import (
     default_decorators_path,
     ensure_user_file,
     load_config,
+    remove_decorator,
     save_config,
+    update_decorator,
 )
 
 EXPECTED_NAMES = ["oneline", "short", "tldr", "deep", "bullets", "steps", "table",
@@ -111,3 +113,44 @@ def test_non_utf8_file_raises_config_error(tmp_path):
     p.write_bytes(b'{"prefix": "!", "decorators": {"x": {"description": "caf\xe9", "instruction": "i"}}}')
     with pytest.raises(ConfigError, match="decorators.json"):
         load_config(p)
+
+
+THREE = Config("!", {"a": Decorator("da", "Ia."), "b": Decorator("db", "Ib."), "c": Decorator("dc", "Ic.")})
+
+
+def test_update_decorator_changes_fields_in_place():
+    new = update_decorator(THREE, "b", description="  new d ", instruction=" New. ")
+    assert list(new.decorators) == ["a", "b", "c"]
+    assert new.decorators["b"] == Decorator("new d", "New.")
+    assert THREE.decorators["b"] == Decorator("db", "Ib.")
+
+
+def test_update_decorator_renames_keeping_position():
+    new = update_decorator(THREE, "b", name=" Bee ")
+    assert list(new.decorators) == ["a", "bee", "c"]
+    assert new.decorators["bee"] == Decorator("db", "Ib.")
+
+
+def test_update_decorator_same_name_is_not_a_duplicate():
+    assert update_decorator(THREE, "b", name="b").decorators == THREE.decorators
+
+
+@pytest.mark.parametrize("changes", [
+    {"name": "a"}, {"name": "two words"}, {"name": "!b"}, {"name": ""}, {"instruction": "  "},
+])
+def test_update_decorator_rejects_invalid(changes):
+    with pytest.raises(ValueError):
+        update_decorator(THREE, "b", **changes)
+
+
+def test_update_decorator_unknown_name():
+    with pytest.raises(ValueError):
+        update_decorator(THREE, "zzz", description="x")
+
+
+def test_remove_decorator_keeps_order_of_the_rest():
+    new = remove_decorator(THREE, "b")
+    assert list(new.decorators) == ["a", "c"]
+    assert "b" in THREE.decorators
+    with pytest.raises(ValueError):
+        remove_decorator(THREE, "zzz")
