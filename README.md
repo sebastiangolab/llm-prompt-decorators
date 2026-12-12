@@ -66,8 +66,10 @@ uv run prompt-decorators
 | Edit or delete decorators | menu bar icon → *Open decorators.json* |
 | Quit | menu bar icon → *Quit Prompt Decorators* |
 
-Tags can go anywhere in the prompt and can be combined freely. Only defined tags are
-touched: `Hello!`, `a!b` or an unknown `!foo` stay as they are. Your clipboard is restored
+Put tags at the start or the end of the prompt (or both), on the same line or on their own
+lines, and combine them freely: `!short Explain DNS !table`. A tag in the middle of the
+text is left as written, and so are `Hello!`, `a!b` and an unknown `!foo`, which also ends
+a group of tags. Your clipboard is restored
 after each expansion. A beep means nothing was expanded (empty field, no text, a broken
 `decorators.json`, or missing permission).
 
@@ -152,6 +154,10 @@ No pop-ups appear while you type, so focus is never stolen from browsers or edit
 
 - **Whole field:** Cmd+A selects everything in the focused field. In code editors that is
   the whole file — use the hotkey in chat or prompt fields. Undo with Cmd+Z.
+- **Terminals:** in Terminal, iTerm2, Ghostty, Warp, kitty, Alacritty, WezTerm and similar
+  apps the hotkey only beeps. There Cmd+A selects the whole window, not your input line, so
+  CLI tools like Claude Code in a terminal are not supported. In Claude Code's input in the
+  desktop app or an IDE, put tags at the end: a `!` at the start switches it to shell mode.
 - **Hotkey clash:** while the app runs, Cmd+Shift+E belongs to it (e.g. VS Code's
   *Show Explorer* shortcut stops working).
 - **Keyboard layouts:** QWERTY, QWERTZ and Polish layouts work. AZERTY and Dvorak are not

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from AppKit import (
     NSPasteboardTypeString,
     NSStatusBar,
     NSVariableStatusItemLength,
+    NSWorkspace,
 )
 from PyObjCTools import AppHelper
 
@@ -98,12 +100,46 @@ def _app_is_active() -> bool:
     return bool(NSApp() is not None and NSApp().isActive())
 
 
+def _frontmost_bundle_id() -> str | None:
+    front = NSWorkspace.sharedWorkspace().frontmostApplication()
+    bundle_id = front.bundleIdentifier() if front is not None else None
+    return None if bundle_id is None else str(bundle_id)
+
+
+# In a terminal Cmd+A selects the whole window (scrollback included), not the input line,
+# so expanding would paste the terminal's history back in.
+TERMINAL_BUNDLE_IDS = frozenset({
+    "com.apple.Terminal",
+    "com.googlecode.iterm2",
+    "com.mitchellh.ghostty",
+    "dev.warp.Warp-Stable",
+    "dev.warp.Warp",
+    "net.kovidgoyal.kitty",
+    "org.alacritty",
+    "io.alacritty",
+    "com.github.wez.wezterm",
+    "co.zeit.hyper",
+    "com.raphaelamorim.rio",
+    "dev.commandline.waveterm",
+})
+
+
+# Hotkey presses made while an expansion blocks the main thread are delivered right after
+# it ends; presses this soon after the last one finished are dropped instead of replayed.
+HOTKEY_COOLDOWN = 0.3
+
+
 class MenuBarApp:
     def __init__(self, user_dir: Path, *, is_trusted: Callable[[], bool] = permissions.is_trusted,
-                 app_is_active: Callable[[], bool] = _app_is_active) -> None:
+                 app_is_active: Callable[[], bool] = _app_is_active,
+                 clock: Callable[[], float] = time.monotonic,
+                 frontmost_bundle_id: Callable[[], str | None] = _frontmost_bundle_id) -> None:
         self.user_dir = user_dir
         self._is_trusted = is_trusted
         self._app_is_active = app_is_active
+        self._clock = clock
+        self._frontmost_bundle_id = frontmost_bundle_id
+        self._ignore_hotkey_until = float("-inf")
         self.status_item = None
         self._cheatsheet: CheatsheetWindow | None = None
         self._hotkeys: list[object] = []   # keep registrations alive
@@ -184,13 +220,21 @@ class MenuBarApp:
             self._ask_for_permission()
 
     def on_expand_hotkey(self, expander, beep: Callable[[], None]) -> None:
+        if self._clock() < self._ignore_hotkey_until:
+            return   # queued up while the previous expansion ran (rage-clicking)
         if self._app_is_active():
             # Our own window is in front: the expander would block the run loop that
             # has to process its synthetic copy, freezing the UI until the timeout.
             beep()
             return
-        handle_hotkey(expander, is_trusted=self._is_trusted,
-                      request_trust=permissions.request_trust, beep=beep)
+        if self._frontmost_bundle_id() in TERMINAL_BUNDLE_IDS:
+            beep()
+            return
+        try:
+            handle_hotkey(expander, is_trusted=self._is_trusted,
+                          request_trust=permissions.request_trust, beep=beep)
+        finally:
+            self._ignore_hotkey_until = self._clock() + HOTKEY_COOLDOWN
 
     def _ask_for_permission(self) -> None:
         alert = NSAlert.alloc().init()
