@@ -161,7 +161,7 @@ def test_cmd_c_in_the_table_copies_the_selected_tag(win, clip):
 def test_context_menu_acts_on_the_clicked_row(win, clip):
     win.show()
     titles = [str(i.title()) for i in win.table.menu().itemArray() if not i.isSeparatorItem()]
-    assert titles == ["Copy Tag", "Edit", "Delete…"]
+    assert titles == ["Copy Tag", "Delete…"]
 
 
 def _key(code, chars):
@@ -187,3 +187,29 @@ def test_other_keys_still_reach_the_table(win, confirms):
     _select(win, 1)
     win.table.keyDown_(_key(125, ""))   # down arrow moves the selection
     assert confirms == [] and win.table.selectedRow() == 2
+
+
+def test_esc_cancels_editing_a_cell_without_beeping(win):
+    win.show()
+    win.table.editColumn_row_withEvent_select_(1, 1, None, True)
+    editor = win.window.fieldEditor_forObject_(True, win.table)
+    editor.setString_("half-typed")
+    handled = win.bridge.control_textView_doCommandBySelector_(win.table, editor, "cancelOperation:")
+    assert handled                                   # handled: no beep
+    assert win.table.editedRow() == -1
+    assert win.model.rows[1].description == "At most 3 sentences"
+
+
+def test_esc_on_a_new_empty_row_removes_it(win):
+    win.show()
+    win.add_tag()
+    editor = win.window.fieldEditor_forObject_(True, win.table)
+    assert win.bridge.control_textView_doCommandBySelector_(win.table, editor, "cancelOperation:")
+    assert win.table.numberOfRows() == 14
+
+
+def test_other_editing_commands_are_left_to_the_table(win):
+    win.show()
+    win.table.editColumn_row_withEvent_select_(1, 1, None, True)
+    editor = win.window.fieldEditor_forObject_(True, win.table)
+    assert not win.bridge.control_textView_doCommandBySelector_(win.table, editor, "insertTab:")

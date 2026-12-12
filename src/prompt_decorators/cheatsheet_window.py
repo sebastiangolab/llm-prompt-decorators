@@ -234,6 +234,13 @@ class _Bridge(NSObject):
     def tableViewSelectionDidChange_(self, notification):
         self.owner.selection_changed()
 
+    def control_textView_doCommandBySelector_(self, control, text_view, selector):
+        # Esc in a cell editor arrives as cancelOperation:; unhandled, macOS just beeps.
+        if str(selector) == "cancelOperation:":
+            self.owner.cancel_editing()
+            return True
+        return False
+
     def addClicked_(self, sender):
         self.owner.add_tag()
 
@@ -246,10 +253,6 @@ class _Bridge(NSObject):
     def menuCopy_(self, sender):
         if self.owner.select_clicked_row():
             self.owner.copy_selected()
-
-    def menuEdit_(self, sender):
-        if self.owner.select_clicked_row():
-            self.owner.edit_selected()
 
     def menuDelete_(self, sender):
         if self.owner.select_clicked_row():
@@ -302,6 +305,18 @@ class CheatsheetWindow:
         else:
             self._set_status(f"Saved {self.model.rows[row].tag}")
 
+    def cancel_editing(self) -> None:
+        """Esc: drop the typed text; an untouched new row disappears."""
+        row = self.table.editedRow()
+        self.table.abortEditing()
+        self.window.makeFirstResponder_(self.table)
+        if row >= 0 and self.model.is_draft(row) and self.model.rows[row] == Row("", "", ""):
+            self.model.discard_draft()
+            self._refresh()
+            if self.model.rows:
+                self._select(min(row, len(self.model.rows) - 1))
+            self._set_status(_HINT)
+
     def selection_changed(self) -> None:
         """Drop an untouched new row once the user moves away from it."""
         rows = self.model.rows
@@ -319,11 +334,6 @@ class CheatsheetWindow:
             return
         tag = self.model.copy_tag(index).strip()
         self._set_status(f"Copied {tag} - paste it into your prompt.")
-
-    def edit_selected(self) -> None:
-        index = self.table.selectedRow()
-        if index >= 0:
-            self.table.editColumn_row_withEvent_select_(0, index, None, True)
 
     def delete_selected(self) -> None:
         index = self.table.selectedRow()
@@ -401,8 +411,7 @@ class CheatsheetWindow:
 
     def _context_menu(self):
         menu = NSMenu.alloc().init()
-        for title, action in (("Copy Tag", "menuCopy:"), ("Edit", "menuEdit:"), (None, None),
-                              ("Delete…", "menuDelete:")):
+        for title, action in (("Copy Tag", "menuCopy:"), (None, None), ("Delete…", "menuDelete:")):
             if title is None:
                 menu.addItem_(NSMenuItem.separatorItem())
                 continue

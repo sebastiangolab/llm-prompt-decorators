@@ -35,6 +35,7 @@ from prompt_decorators.clipboard_hotkey import (
     Expander,
     MacClipboard,
     MacKeyboard,
+    focused_field_is_empty,
     handle_hotkey,
     register_hotkey,
 )
@@ -173,7 +174,7 @@ class MenuBarApp:
         self._show_item.setKeyEquivalentModifierMask_(NSEventModifierFlagCommand | NSEventModifierFlagOption)
         menu.addItem_(self._show_item)
         menu.addItem_(self._item(f"Open {USER_FILE_NAME}", "openUserFile:"))
-        menu.addItem_(self._item("Settings…", "showSettings:", ","))
+        menu.addItem_(self._item("Settings…", "showSettings:"))
         self._grant_separator = NSMenuItem.separatorItem()
         menu.addItem_(self._grant_separator)
         self._grant_item = self._item(GRANT_TITLE, "grantPermission:")
@@ -234,7 +235,8 @@ class MenuBarApp:
 
     def start(self) -> None:
         self.create_status_item()
-        self._expander = Expander(MacClipboard(), MacKeyboard(), lambda: load_config(self.user_file()))
+        self._expander = Expander(MacClipboard(), MacKeyboard(), lambda: load_config(self.user_file()),
+                                  field_is_empty=focused_field_is_empty)
         settings, error = load_settings(self.user_dir / SETTINGS_FILE_NAME)
         if error:
             print(error, file=sys.stderr)
