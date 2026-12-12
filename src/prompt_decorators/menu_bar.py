@@ -181,7 +181,7 @@ class MenuBarApp:
         menu.addItem_(self._grant_item)
         menu.addItem_(NSMenuItem.separatorItem())
         quit_item = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
-            "Quit Prompt Decorators", "terminate:", "q")
+            "Quit Prompt Decorators", "terminate:", "")
         menu.addItem_(quit_item)     # target nil: goes to NSApp
         self.update_menu()
         return menu

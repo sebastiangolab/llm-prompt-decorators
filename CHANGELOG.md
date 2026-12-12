@@ -6,6 +6,9 @@ All notable changes to Prompt Decorators are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **Quit Prompt Decorators** in the menu bar no longer shows the ⌘Q shortcut.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added

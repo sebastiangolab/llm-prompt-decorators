@@ -151,3 +151,10 @@ def test_settings_menu_item_has_no_shortcut(tmp_path):
     app = MenuBarApp(tmp_path, is_trusted=lambda: True)
     settings = [i for i in app.menu.itemArray() if str(i.title()) == "Settings…"][0]
     assert str(settings.keyEquivalent()) == ""
+
+
+def test_quit_menu_item_has_no_shortcut(tmp_path):
+    app = MenuBarApp(tmp_path, is_trusted=lambda: True)
+    quit_item = [i for i in app.menu.itemArray() if str(i.title()) == "Quit Prompt Decorators"][0]
+    assert str(quit_item.keyEquivalent()) == ""
+    assert str(quit_item.action()) == "terminate:"
