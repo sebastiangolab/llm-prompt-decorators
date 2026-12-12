@@ -234,6 +234,13 @@ class _Bridge(NSObject):
     def tableViewSelectionDidChange_(self, notification):
         self.owner.selection_changed()
 
+    def control_textView_doCommandBySelector_(self, control, text_view, selector):
+        # Esc in a cell editor arrives as cancelOperation:; unhandled, macOS just beeps.
+        if str(selector) == "cancelOperation:":
+            self.owner.cancel_editing()
+            return True
+        return False
+
     def addClicked_(self, sender):
         self.owner.add_tag()
 
@@ -301,6 +308,18 @@ class CheatsheetWindow:
             self._set_status(f"Added {self.model.rows[row].tag}")
         else:
             self._set_status(f"Saved {self.model.rows[row].tag}")
+
+    def cancel_editing(self) -> None:
+        """Esc: drop the typed text; an untouched new row disappears."""
+        row = self.table.editedRow()
+        self.table.abortEditing()
+        self.window.makeFirstResponder_(self.table)
+        if row >= 0 and self.model.is_draft(row) and self.model.rows[row] == Row("", "", ""):
+            self.model.discard_draft()
+            self._refresh()
+            if self.model.rows:
+                self._select(min(row, len(self.model.rows) - 1))
+            self._set_status(_HINT)
 
     def selection_changed(self) -> None:
         """Drop an untouched new row once the user moves away from it."""
