@@ -27,3 +27,29 @@ def test_no_arguments_runs_menu_bar_app(tmp_path, monkeypatch):
 def test_check_builds_app_objects_without_running(tmp_path, capsys):
     assert main(["--check"], user_dir=tmp_path) == 0
     assert "OK: 14 decorators" in capsys.readouterr().out
+
+
+def test_second_copy_shows_a_message_and_does_not_start(tmp_path, monkeypatch):
+    from prompt_decorators.single_instance import acquire_lock
+
+    started, told = [], []
+    monkeypatch.setattr("prompt_decorators.menu_bar.run_app", lambda d: started.append(d) or 0)
+    monkeypatch.setattr("prompt_decorators.menu_bar.show_already_running", lambda: told.append(1))
+    held = acquire_lock(tmp_path)       # the copy that is already running
+    try:
+        assert main([], user_dir=tmp_path) == 1
+    finally:
+        held.close()
+    assert started == [] and told == [1]
+
+
+def test_expand_and_check_ignore_a_running_app(tmp_path, monkeypatch, capsys):
+    from prompt_decorators.single_instance import acquire_lock
+
+    held = acquire_lock(tmp_path)
+    try:
+        monkeypatch.setattr("sys.stdin", io.StringIO("!short Q"))
+        assert main(["--expand"], user_dir=tmp_path) == 0
+        assert main(["--check"], user_dir=tmp_path) == 0
+    finally:
+        held.close()

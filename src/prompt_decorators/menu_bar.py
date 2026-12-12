@@ -313,6 +313,21 @@ def _ns_modifier_flags(carbon: int) -> int:
     return flags
 
 
+def show_already_running() -> None:
+    """Tell the user a second copy will not start (the first one keeps running)."""
+    app = NSApplication.sharedApplication()
+    app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)
+    alert = NSAlert.alloc().init()
+    alert.setMessageText_("Prompt Decorators is already running")
+    alert.setInformativeText_(
+        "Look for its speech bubble icon in the menu bar. To start this copy instead, "
+        "quit the running one first (menu bar icon → Quit Prompt Decorators).")
+    alert.addButtonWithTitle_("OK")
+    app.activateIgnoringOtherApps_(True)
+    alert.runModal()
+    print("Prompt Decorators is already running; not starting a second copy.", file=sys.stderr)
+
+
 def run_app(user_dir: Path) -> int:
     app = NSApplication.sharedApplication()
     app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)  # no Dock icon

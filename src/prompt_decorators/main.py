@@ -25,7 +25,16 @@ def main(argv: list[str] | None = None, *, user_dir: Path | None = None) -> int:
         return _check(user_dir)
     if not args.expand:
         from prompt_decorators import menu_bar  # PyObjC/AppKit only needed for the app
-        return menu_bar.run_app(user_dir)
+        from prompt_decorators.single_instance import acquire_lock
+
+        lock = acquire_lock(user_dir)
+        if lock is None:
+            menu_bar.show_already_running()
+            return 1
+        try:
+            return menu_bar.run_app(user_dir)
+        finally:
+            lock.close()
 
     try:
         config = load_config(ensure_user_file(user_dir))
