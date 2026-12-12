@@ -6,6 +6,10 @@ All notable changes to Prompt Decorators are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Only one copy of the app runs at a time. Starting a second one, for example `uv run`
+  while the downloaded app is open, shows a message and quits.
+
 ## [0.2.0] - 2026-12-12
 
 ### Added
