@@ -114,6 +114,7 @@ class Expander:
         copy_timeout: float = 2.0,   # generous: a copy landing after we give up would never be undone
         paste_delay: float = 0.8,    # busy browser/Electron apps read the clipboard late
         retry_after: float = 0.5,    # an open autocomplete popup eats the first select-all
+        field_is_empty: Callable[[], bool] = lambda: False,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -123,12 +124,16 @@ class Expander:
         self._copy_timeout = copy_timeout
         self._paste_delay = paste_delay
         self._retry_after = retry_after
+        self._field_is_empty = field_is_empty
         self._retried_at: float | None = None
         self._sleep = sleep
         self._clock = clock
 
     def run(self) -> ExpandResult:
         cfg = self._load_config()
+        if self._field_is_empty():
+            # Nothing to expand. Sending Cmd+C anyway makes native apps beep on their own.
+            return ExpandResult.NOTHING_COPIED
         clip, keys = self._clipboard, self._keyboard
         keys.wait_for_modifiers_released(1.0)
 
@@ -188,6 +193,47 @@ class Expander:
                 self._keyboard.press(Key.SELECT_ALL)
                 self._keyboard.press(Key.COPY)
             self._sleep(0.01)
+
+
+_TEXT_ROLES = ("AXTextArea", "AXTextField")
+
+
+def focused_field_is_empty(timeout: float = 0.25) -> bool:
+    """True only when the focused element is a native text field that is known to be empty.
+
+    Web pages and Electron apps (elements with AXDOM* attributes) are never reported empty:
+    their rich editors may expose no value even when they hold text. Any doubt means False.
+    """
+    from AppKit import NSWorkspace
+    from ApplicationServices import (
+        AXUIElementCopyAttributeNames,
+        AXUIElementCopyAttributeValue,
+        AXUIElementCreateApplication,
+        AXUIElementSetMessagingTimeout,
+        kAXFocusedUIElementAttribute,
+        kAXRoleAttribute,
+        kAXValueAttribute,
+    )
+
+    front = NSWorkspace.sharedWorkspace().frontmostApplication()
+    if front is None:
+        return False
+    # Ask the frontmost app, not the system-wide element: that one often fails with
+    # kAXErrorCannotComplete (-25204) even for a plain TextEdit document.
+    app = AXUIElementCreateApplication(front.processIdentifier())
+    AXUIElementSetMessagingTimeout(app, timeout)   # a hung app must not freeze us
+    err, element = AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute, None)
+    if err or element is None:
+        return False
+    AXUIElementSetMessagingTimeout(element, timeout)
+    err, names = AXUIElementCopyAttributeNames(element, None)
+    if err or names is None or any(str(n).startswith("AXDOM") for n in names):
+        return False
+    err, role = AXUIElementCopyAttributeValue(element, kAXRoleAttribute, None)
+    if err or str(role) not in _TEXT_ROLES:
+        return False
+    err, value = AXUIElementCopyAttributeValue(element, kAXValueAttribute, None)
+    return not err and isinstance(value, str) and value == ""
 
 
 def handle_hotkey(

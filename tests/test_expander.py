@@ -99,8 +99,9 @@ class FakeSystem:
     def sleep(self, seconds):
         self.now += seconds
 
-    def expander(self):
-        return Expander(self, self, self.load_config, sleep=self.sleep, clock=lambda: self.now)
+    def expander(self, field_is_empty=lambda: False):
+        return Expander(self, self, self.load_config, sleep=self.sleep, clock=lambda: self.now,
+                        field_is_empty=field_is_empty)
 
 
 def test_expands_field_and_restores_clipboard():
@@ -221,3 +222,17 @@ def test_clipboard_restored_when_paste_fails():
     with pytest.raises(RuntimeError):
         s.expander().run()
     assert s.clipboard_text() == "old"
+
+
+def test_empty_field_sends_no_keys_so_the_app_cannot_beep_too():
+    # Cmd+C with nothing to copy makes native apps beep on their own (twice, with the retry).
+    s = FakeSystem(field="", clipboard_text="old")
+    assert s.expander(field_is_empty=lambda: True).run() is ExpandResult.NOTHING_COPIED
+    assert s.log == [] and s.clipboard_text() == "old"
+
+
+def test_empty_field_beeps_exactly_once():
+    s, beeps = FakeSystem(field="", clipboard_text="old"), []
+    handle_hotkey(s.expander(field_is_empty=lambda: True), is_trusted=lambda: True,
+                  request_trust=lambda: None, beep=lambda: beeps.append(1))
+    assert beeps == [1]

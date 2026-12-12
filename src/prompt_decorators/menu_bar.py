@@ -35,6 +35,7 @@ from prompt_decorators.clipboard_hotkey import (
     Expander,
     MacClipboard,
     MacKeyboard,
+    focused_field_is_empty,
     handle_hotkey,
     register_hotkey,
 )
@@ -234,7 +235,8 @@ class MenuBarApp:
 
     def start(self) -> None:
         self.create_status_item()
-        self._expander = Expander(MacClipboard(), MacKeyboard(), lambda: load_config(self.user_file()))
+        self._expander = Expander(MacClipboard(), MacKeyboard(), lambda: load_config(self.user_file()),
+                                  field_is_empty=focused_field_is_empty)
         settings, error = load_settings(self.user_dir / SETTINGS_FILE_NAME)
         if error:
             print(error, file=sys.stderr)
