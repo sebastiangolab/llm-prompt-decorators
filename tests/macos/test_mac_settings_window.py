@@ -2,8 +2,9 @@ import pytest
 from AppKit import NSApplication
 
 from prompt_decorators.config import add_decorator, ensure_user_file, load_config, save_config
-from prompt_decorators.settings import CMD, CONTROL, DEFAULT_SETTINGS, Shortcut
-from prompt_decorators.settings_window import SettingsModel, SettingsWindow
+from prompt_decorators.settings import CMD, CONTROL, Shortcut, default_settings
+from prompt_decorators.macos.settings_window import SettingsWindow
+from prompt_decorators.settings_model import SettingsModel
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -44,7 +45,7 @@ def test_recording_pauses_hotkeys_saves_and_resumes(win):
 def test_invalid_recording_shows_error_and_keeps_old_shortcut(win):
     win.show()
     win.start_recording("expand")
-    win.finish_recording(DEFAULT_SETTINGS.cheatsheet)
+    win.finish_recording(default_settings().cheatsheet)
     assert "different" in win.status_label.stringValue()
     assert win.buttons["expand"].title() == "⇧⌘E" and win.calls == ["pause", "resume"]
 

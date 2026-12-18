@@ -1,7 +1,7 @@
 import pytest
 from AppKit import NSApplication, NSStatusBar
 
-from prompt_decorators.menu_bar import MenuBarApp
+from prompt_decorators.macos.menu_bar import MenuBarApp
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -30,7 +30,7 @@ def test_status_item_uses_template_symbol(tmp_path):
 
 
 def test_register_hotkey_accepts_bound_method():
-    from prompt_decorators.clipboard_hotkey import register_hotkey
+    from prompt_decorators.macos.hotkeys import register_hotkey
 
     class Owner:
         def act(self):
@@ -42,7 +42,7 @@ def test_register_hotkey_accepts_bound_method():
 
 
 def test_edit_menu_gives_text_fields_standard_shortcuts():
-    from prompt_decorators.menu_bar import install_edit_menu
+    from prompt_decorators.macos.menu_bar import install_edit_menu
 
     application = NSApplication.sharedApplication()
     install_edit_menu(application)
@@ -53,59 +53,13 @@ def test_edit_menu_gives_text_fields_standard_shortcuts():
     assert "redo:" in shortcuts
 
 
-def test_expand_hotkey_ignored_while_our_window_is_active(tmp_path):
+def test_on_expand_hotkey_delegates_to_the_gate(tmp_path):
     beeps, runs = [], []
-    app = MenuBarApp(tmp_path, is_trusted=lambda: True, app_is_active=lambda: True)
+    app = MenuBarApp(tmp_path, is_trusted=lambda: True, app_is_active=lambda: False,
+                     frontmost_bundle_id=lambda: "com.apple.Terminal")
     app.on_expand_hotkey(expander=type("E", (), {"run": lambda self: runs.append(1)})(),
                          beep=lambda: beeps.append(1))
     assert runs == [] and beeps == [1]
-
-
-class _SlowExpander:
-    """Each run takes `duration` on the fake clock, like a copy that times out in an empty field."""
-
-    def __init__(self, clock: list[float], duration: float) -> None:
-        self.clock, self.duration, self.runs = clock, duration, 0
-
-    def run(self):
-        from prompt_decorators.clipboard_hotkey import ExpandResult
-        self.runs += 1
-        self.clock[0] += self.duration
-        return ExpandResult.NOTHING_COPIED
-
-
-def test_presses_queued_during_an_expansion_are_dropped(tmp_path):
-    now = [100.0]
-    app = MenuBarApp(tmp_path, is_trusted=lambda: True, app_is_active=lambda: False,
-                     clock=lambda: now[0], frontmost_bundle_id=lambda: "com.apple.TextEdit")
-    expander, beeps = _SlowExpander(now, 2.0), []
-    for _ in range(5):   # rage-clicking: the queued presses arrive right after the first run
-        app.on_expand_hotkey(expander, beep=lambda: beeps.append(1))
-        now[0] += 0.01
-    assert expander.runs == 1 and len(beeps) == 1
-
-    now[0] += 1.0        # a deliberate press later still works
-    app.on_expand_hotkey(expander, beep=lambda: beeps.append(1))
-    assert expander.runs == 2
-
-
-@pytest.mark.parametrize("bundle_id", ["com.apple.Terminal", "com.googlecode.iterm2",
-                                       "com.mitchellh.ghostty", "dev.warp.Warp-Stable"])
-def test_expand_hotkey_beeps_in_terminal_apps(tmp_path, bundle_id):
-    now, beeps = [0.0], []
-    app = MenuBarApp(tmp_path, is_trusted=lambda: True, app_is_active=lambda: False,
-                     frontmost_bundle_id=lambda: bundle_id)
-    expander = _SlowExpander(now, 0.0)
-    app.on_expand_hotkey(expander, beep=lambda: beeps.append(1))
-    assert expander.runs == 0 and beeps == [1]
-
-
-def test_expand_hotkey_runs_in_other_apps(tmp_path):
-    app = MenuBarApp(tmp_path, is_trusted=lambda: True, app_is_active=lambda: False,
-                     frontmost_bundle_id=lambda: "com.apple.TextEdit")
-    expander = _SlowExpander([0.0], 0.0)
-    app.on_expand_hotkey(expander, beep=lambda: None)
-    assert expander.runs == 1
 
 
 class _FakeRegistration:
@@ -118,15 +72,16 @@ class _FakeRegistration:
 
 
 def test_apply_settings_reregisters_both_hotkeys_and_updates_the_menu(tmp_path):
-    from prompt_decorators.settings import CMD, CONTROL, DEFAULT_SETTINGS, Settings, Shortcut
+    from prompt_decorators.settings import CMD, CONTROL, Settings, Shortcut, default_settings
 
     log = []
     app = MenuBarApp(tmp_path, is_trusted=lambda: True,
                      register=lambda cb, *, virtual_key, modifiers: _FakeRegistration(log, virtual_key, modifiers))
-    app.apply_settings(DEFAULT_SETTINGS)
+    defaults = default_settings()
+    app.apply_settings(defaults)
     assert log == [("register", 14, 768), ("register", 14, 2304)]
     log.clear()
-    app.apply_settings(Settings(DEFAULT_SETTINGS.expand, Shortcut(17, CMD | CONTROL, "T")))
+    app.apply_settings(Settings(defaults.expand, Shortcut(17, CMD | CONTROL, "T")))
     assert log == [("unregister", 14, 768), ("unregister", 14, 2304),
                    ("register", 14, 768), ("register", 17, CMD | CONTROL)]
     show = app.menu.itemArray()[0]
@@ -134,12 +89,12 @@ def test_apply_settings_reregisters_both_hotkeys_and_updates_the_menu(tmp_path):
 
 
 def test_pause_and_resume_hotkeys_while_recording(tmp_path):
-    from prompt_decorators.settings import DEFAULT_SETTINGS
+    from prompt_decorators.settings import default_settings
 
     log = []
     app = MenuBarApp(tmp_path, is_trusted=lambda: True,
                      register=lambda cb, *, virtual_key, modifiers: _FakeRegistration(log, virtual_key, modifiers))
-    app.apply_settings(DEFAULT_SETTINGS)
+    app.apply_settings(default_settings())
     log.clear()
     app.pause_hotkeys()
     assert [e[0] for e in log] == ["unregister", "unregister"]

@@ -1,0 +1,132 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    name: macOS (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15         # Apple Silicon
+            arch: arm64
+          - runner: macos-15-intel   # Intel (supported until the macOS 15 image retires, ~Aug 2027)
+            arch: x86_64
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2   # Python version comes from .python-version
+
+      - name: Check tag matches package version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: scripts/check_tag.sh
+
+      - name: Install dependencies (locked)
+        run: uv sync --locked --group dev
+
+      - name: Run tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        shell: bash
+        run: scripts/ci_pytest.sh
+
+      - name: Build PromptDecorators.app
+        run: scripts/build_app.sh
+
+      - name: Smoke-test the bundle
+        run: |
+          mkdir -p "$RUNNER_TEMP/home"
+          HOME="$RUNNER_TEMP/home" dist/PromptDecorators.app/Contents/MacOS/PromptDecorators --check
+          lipo -archs dist/PromptDecorators.app/Contents/MacOS/PromptDecorators | grep -qx "${{ matrix.arch }}"
+          if find dist/PromptDecorators.app -iname '*pyside6*' -o -iname '*shiboken6*' | grep -q .; then
+            echo "Qt must not be bundled into the Mac app"; exit 1
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PromptDecorators-macOS-${{ matrix.arch }}
+          path: dist/PromptDecorators-macOS-${{ matrix.arch }}.zip
+          if-no-files-found: error
+
+  build-windows:
+    name: Windows (x64)
+    runs-on: windows-2025
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PD_REAL_CLIPBOARD: "1"     # tests may use this runner's clipboard
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Check tag matches package version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: scripts/check_tag.sh
+
+      - name: Install dependencies (locked)
+        run: uv sync --locked --group dev
+
+      - name: Run tests
+        shell: bash
+        run: scripts/ci_pytest.sh
+
+      - name: Build PromptDecorators.exe
+        shell: pwsh
+        run: ./scripts/build_app.ps1
+
+      - name: Smoke-test the exe
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP\appdata"
+          $p = Start-Process dist\PromptDecorators\PromptDecorators.exe -ArgumentList '--check' -Wait -PassThru
+          $log = "$env:APPDATA\PromptDecorators\app.log"
+          $text = if (Test-Path $log) { (Get-Content $log -Raw) } else { "" }
+          $text = "exit $($p.ExitCode) $text" -replace '%','%25' -replace "`r",'%0D' -replace "`n",'%0A'
+          Write-Output "::notice title=check::$text"
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: Report the size
+        shell: pwsh
+        run: |
+          $zip = (Get-Item dist\PromptDecorators-Windows-x64.zip).Length / 1MB
+          $files = Get-ChildItem dist\PromptDecorators -Recurse -File
+          $total = ($files | Measure-Object Length -Sum).Sum / 1MB
+          $top = ($files | Sort-Object Length -Descending | Select-Object -First 12 |
+                  ForEach-Object { "{0} {1:N1}" -f $_.Name, ($_.Length / 1MB) }) -join ', '
+          Write-Output ("::notice title=size::zip {0:N1} MB, unzipped {1:N1} MB; largest: {2}" -f $zip, $total, $top)
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PromptDecorators-Windows-x64
+          path: dist/PromptDecorators-Windows-x64.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-macos, build-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*.zip
+          generate_release_notes: true

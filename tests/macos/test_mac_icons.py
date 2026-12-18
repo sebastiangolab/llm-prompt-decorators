@@ -1,4 +1,4 @@
-from prompt_decorators.icons import menu_bar_image
+from prompt_decorators.macos.icons import menu_bar_image
 
 
 def test_menu_bar_image_is_a_menu_bar_sized_template():

@@ -15,7 +15,7 @@ clipboard.
 
 | Area | Decision |
 |---|---|
-| Target platform | macOS only (no Windows support). |
+| Target platform | macOS and Windows 10/11 (x64); see docs/superpowers/specs/2026-12-18-windows-support-design.md |
 | App form | Background app with a menu bar icon, no Dock icon (`LSUIElement = true`). |
 | Environment | Packages managed by `uv` (`pyproject.toml` + `uv.lock`). No containers (the tool needs direct access to the desktop, clipboard and macOS permissions). |
 | Distribution | One codebase, two ways to run: from the terminal with `uv` (developers), and a ready `.app` built by GitHub Actions and published in GitHub Releases. |

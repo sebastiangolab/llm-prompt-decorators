@@ -29,28 +29,20 @@ from AppKit import (
 )
 from PyObjCTools import AppHelper
 
-from prompt_decorators import permissions
-from prompt_decorators.cheatsheet_window import CheatsheetModel, CheatsheetWindow
-from prompt_decorators.clipboard_hotkey import (
-    Expander,
-    MacClipboard,
-    MacKeyboard,
-    focused_field_is_empty,
-    handle_hotkey,
-    register_hotkey,
-)
-from prompt_decorators.icons import menu_bar_image
+from prompt_decorators.cheatsheet_model import CheatsheetModel
 from prompt_decorators.config import USER_FILE_NAME, ensure_user_file, load_config
-from prompt_decorators.settings import (
-    CMD,
-    CONTROL,
-    OPTION,
-    SETTINGS_FILE_NAME,
-    SHIFT,
-    Settings,
-    load_settings,
-)
-from prompt_decorators.settings_window import SettingsModel, SettingsWindow
+from prompt_decorators.expander import Expander
+from prompt_decorators.hotkey_gate import ExpandGate
+from prompt_decorators.macos import permissions
+from prompt_decorators.macos.cheatsheet_window import CheatsheetWindow
+from prompt_decorators.macos.clipboard import MacClipboard
+from prompt_decorators.macos.hotkeys import register_hotkey
+from prompt_decorators.macos.icons import menu_bar_image
+from prompt_decorators.macos.keyboard import MacKeyboard, focused_field_is_empty
+from prompt_decorators.keymaps import CMD, CONTROL, OPTION, SHIFT
+from prompt_decorators.settings import SETTINGS_FILE_NAME, Settings, load_settings
+from prompt_decorators.macos.settings_window import SettingsWindow
+from prompt_decorators.settings_model import SettingsModel
 
 GRANT_TITLE = "Grant Accessibility Permission…"
 
@@ -136,11 +128,6 @@ TERMINAL_BUNDLE_IDS = frozenset({
 })
 
 
-# Hotkey presses made while an expansion blocks the main thread are delivered right after
-# it ends; presses this soon after the last one finished are dropped instead of replayed.
-HOTKEY_COOLDOWN = 0.3
-
-
 class MenuBarApp:
     def __init__(self, user_dir: Path, *, is_trusted: Callable[[], bool] = permissions.is_trusted,
                  app_is_active: Callable[[], bool] = _app_is_active,
@@ -149,10 +136,9 @@ class MenuBarApp:
                  register: Callable[..., object] = register_hotkey) -> None:
         self.user_dir = user_dir
         self._is_trusted = is_trusted
-        self._app_is_active = app_is_active
-        self._clock = clock
-        self._frontmost_bundle_id = frontmost_bundle_id
-        self._ignore_hotkey_until = float("-inf")
+        self.gate = ExpandGate(own_app_is_active=app_is_active, frontmost_app=frontmost_bundle_id,
+                               terminals=TERMINAL_BUNDLE_IDS, is_trusted=is_trusted,
+                               request_trust=permissions.request_trust, clock=clock)
         self.status_item = None
         self._register = register
         self._cheatsheet: CheatsheetWindow | None = None
@@ -271,21 +257,7 @@ class MenuBarApp:
             self.show_cheatsheet, virtual_key=cheatsheet.key_code, modifiers=cheatsheet.modifiers))
 
     def on_expand_hotkey(self, expander, beep: Callable[[], None]) -> None:
-        if self._clock() < self._ignore_hotkey_until:
-            return   # queued up while the previous expansion ran (rage-clicking)
-        if self._app_is_active():
-            # Our own window is in front: the expander would block the run loop that
-            # has to process its synthetic copy, freezing the UI until the timeout.
-            beep()
-            return
-        if self._frontmost_bundle_id() in TERMINAL_BUNDLE_IDS:
-            beep()
-            return
-        try:
-            handle_hotkey(expander, is_trusted=self._is_trusted,
-                          request_trust=permissions.request_trust, beep=beep)
-        finally:
-            self._ignore_hotkey_until = self._clock() + HOTKEY_COOLDOWN
+        self.gate.on_hotkey(expander, beep)
 
     def _expand_display(self) -> str:
         return self._settings.expand.display() if self._settings else "the expand shortcut"
@@ -326,6 +298,16 @@ def show_already_running() -> None:
     app.activateIgnoringOtherApps_(True)
     alert.runModal()
     print("Prompt Decorators is already running; not starting a second copy.", file=sys.stderr)
+
+
+def check(user_dir: Path, path: Path) -> str:
+    """Build the menu and the cheatsheet without showing them (smoke test for packaged builds)."""
+    import quickmachotkey  # noqa: F401  (hotkey bindings; importing registers no hotkey)
+
+    install_edit_menu(NSApplication.sharedApplication())
+    MenuBarApp(user_dir, is_trusted=lambda: True).menu_titles()
+    CheatsheetWindow(CheatsheetModel(path, None))._build()
+    return "menu and cheatsheet built"
 
 
 def run_app(user_dir: Path) -> int:

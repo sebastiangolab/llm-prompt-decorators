@@ -1,6 +1,6 @@
 import pytest
 
-from prompt_decorators.cheatsheet_window import CheatsheetModel, Row
+from prompt_decorators.cheatsheet_model import CheatsheetModel, Row
 from prompt_decorators.config import add_decorator, ensure_user_file, load_config, save_config
 
 
@@ -130,3 +130,11 @@ def test_discard_draft_and_reload_drop_it(model):
     model.start_draft()
     model.reload()
     assert len(model.rows) == 14
+
+
+def test_untouched_draft(model):
+    assert not model.is_untouched_draft(0)
+    index = model.start_draft()
+    assert model.is_untouched_draft(index)
+    model.edit(index, "description", "d")
+    assert not model.is_untouched_draft(index)

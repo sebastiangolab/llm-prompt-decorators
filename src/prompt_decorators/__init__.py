@@ -1,1 +1,1 @@
-"""Prompt Decorators: expand !tags in any macOS text field. Version: see pyproject.toml."""
+"""Prompt Decorators: expand !tags in any text field on macOS and Windows. Version: see pyproject.toml."""
