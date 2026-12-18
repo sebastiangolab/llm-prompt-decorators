@@ -3,6 +3,7 @@
 import ctypes
 import os
 import threading
+import time
 
 import pytest
 
@@ -100,3 +101,23 @@ def test_open_retries_then_raises_clipboard_busy(clip):
         release.set()
         holder.join()
     assert clip.get_text() == "before"
+
+
+def test_restore_waits_while_another_app_briefly_holds_the_clipboard(clip):
+    """Giving up on restore loses the user's clipboard, so it waits longer than a snapshot."""
+    opened = threading.Event()
+
+    def hold_briefly():   # e.g. clipboard history reading our write
+        win32.OpenClipboard(None)
+        opened.set()
+        time.sleep(0.4)
+        win32.CloseClipboard()
+
+    holder = threading.Thread(target=hold_briefly)
+    holder.start()
+    opened.wait(5)
+    try:
+        clip.restore([{"#13": "kept\0".encode("utf-16-le")}])
+    finally:
+        holder.join()
+    assert clip.get_text() == "kept"
