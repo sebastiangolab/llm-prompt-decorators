@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ctypes
 import itertools
+import time
 import traceback
 from collections.abc import Callable
 
@@ -57,3 +58,6 @@ class MessageWindow:
         except Exception:   # an exception must never unwind into Windows
             traceback.print_exc()
         return 0
+
+
+pumping_sleep = time.sleep   # TEMPORARY: RED step, replaced by the real implementation
