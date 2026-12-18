@@ -26,12 +26,16 @@ def _platform_ui(platform: str = sys.platform) -> ModuleType | None:
 
 
 def _ensure_streams(user_dir: Path) -> None:
-    """A windowed Windows build has no stdout/stderr: discard output, keep errors in app.log."""
+    """A windowed Windows build has no stdout/stderr: discard output, keep errors in app.log.
+
+    The log is appended to (a second copy must not wipe the running copy's log) and written
+    line by line, so it can be read while the app runs.
+    """
     if sys.stdout is None:
         sys.stdout = open(os.devnull, "w", encoding="utf-8")   # noqa: SIM115  (lives as long as the app)
     if sys.stderr is None:
         user_dir.mkdir(parents=True, exist_ok=True)
-        sys.stderr = open(user_dir / "app.log", "w", encoding="utf-8")   # noqa: SIM115
+        sys.stderr = open(user_dir / "app.log", "a", encoding="utf-8", buffering=1)   # noqa: SIM115
 
 
 def main(argv: list[str] | None = None, *, user_dir: Path | None = None) -> int:

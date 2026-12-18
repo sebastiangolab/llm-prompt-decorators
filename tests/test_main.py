@@ -91,3 +91,16 @@ def test_expand_and_check_ignore_a_running_app(tmp_path, monkeypatch, capsys):
         assert main(["--check"], user_dir=tmp_path) == 0
     finally:
         held.close()
+
+
+def test_app_log_keeps_earlier_lines_and_is_written_at_once(tmp_path, monkeypatch):
+    (tmp_path / "app.log").write_text("from the running copy\n", encoding="utf-8")
+    (tmp_path / "decorators.json").write_text("{", encoding="utf-8")
+    monkeypatch.setattr("sys.stdout", None)
+    monkeypatch.setattr("sys.stderr", None)
+    monkeypatch.setattr("sys.stdin", io.StringIO("!short Q"))
+    assert main(["--expand"], user_dir=tmp_path) == 1
+    log = (tmp_path / "app.log").read_text(encoding="utf-8")   # still open: must be flushed
+    sys.stdout.close()
+    sys.stderr.close()
+    assert log.startswith("from the running copy\n") and "decorators.json" in log
