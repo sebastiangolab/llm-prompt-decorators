@@ -6,13 +6,41 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-USER_DATA_DIR = Path.home() / "Library" / "Application Support" / "PromptDecorators"
+
+def user_data_dir(platform: str = sys.platform, env: Mapping[str, str] = os.environ,
+                  home: Path | None = None) -> Path:
+    """Where the user's decorators and settings live on this system."""
+    home = home or Path.home()
+    if platform == "darwin":
+        return home / "Library" / "Application Support" / "PromptDecorators"
+    if platform == "win32":
+        roaming = env.get("APPDATA")
+        return (Path(roaming) if roaming else home / "AppData" / "Roaming") / "PromptDecorators"
+    return home / ".config" / "prompt-decorators"
+
+
+def replace_file(src: str | Path, dst: Path, *, platform: str = sys.platform, attempts: int = 5,
+                 delay: float = 0.05, sleep: Callable[[float], None] = time.sleep) -> None:
+    """os.replace, retried on Windows while an antivirus or indexer briefly holds the file."""
+    for attempt in range(1, attempts + 1):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if platform != "win32" or attempt == attempts:
+                raise
+            sleep(delay)
+
+
+USER_DATA_DIR = user_data_dir()
 USER_FILE_NAME = "decorators.json"
 _NAME_RE = re.compile(r"^[a-z0-9_-]+$")
 
@@ -93,7 +121,7 @@ def restore_defaults(path: Path, default_path: Path | None = None,
     tmp = path.with_name(f".decorators-restore-{os.getpid()}.tmp")
     try:
         shutil.copyfile(default_path or default_decorators_path(), tmp)
-        os.replace(tmp, path)
+        replace_file(tmp, path)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
@@ -112,9 +140,9 @@ def save_config(config: Config, path: Path) -> None:
     text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".decorators-", suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
-        os.replace(tmp, path)
+        replace_file(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise

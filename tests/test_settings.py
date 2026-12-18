@@ -34,6 +34,12 @@ def test_save_and_load_round_trip(tmp_path):
     assert json.loads(path.read_text())["expand"] == {"key_code": 17, "modifiers": ["control", "cmd"], "key": "T"}
 
 
+def test_saved_settings_use_lf(tmp_path):
+    path = tmp_path / "settings.json"
+    save_settings(DEFAULT_SETTINGS, path)
+    assert b"\r\n" not in path.read_bytes()
+
+
 @pytest.mark.parametrize("content", ["{", "[]", '{"expand": {"key_code": "x"}}',
                                      '{"expand": {"key_code": 14, "modifiers": ["hyper"], "key": "E"}}'])
 def test_broken_file_falls_back_to_defaults_with_an_error(tmp_path, content):

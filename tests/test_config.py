@@ -9,8 +9,10 @@ from prompt_decorators.config import (
     ensure_user_file,
     load_config,
     remove_decorator,
+    replace_file,
     save_config,
     update_decorator,
+    user_data_dir,
 )
 
 EXPECTED_NAMES = ["oneline", "short", "tldr", "deep", "bullets", "steps", "table",
@@ -154,3 +156,68 @@ def test_remove_decorator_keeps_order_of_the_rest():
     assert "b" in THREE.decorators
     with pytest.raises(ValueError):
         remove_decorator(THREE, "zzz")
+
+
+# --- per-platform data folder and saving --------------------------------------
+
+def test_user_data_dir_per_platform(tmp_path):
+    home = tmp_path / "home"
+    assert user_data_dir("darwin", {}, home) == home / "Library" / "Application Support" / "PromptDecorators"
+    assert user_data_dir("win32", {"APPDATA": str(tmp_path / "roam")}, home) == tmp_path / "roam" / "PromptDecorators"
+    assert user_data_dir("win32", {}, home) == home / "AppData" / "Roaming" / "PromptDecorators"
+    assert user_data_dir("linux", {}, home) == home / ".config" / "prompt-decorators"
+
+
+class _FlakyReplace:
+    """os.replace that raises PermissionError `failures` times, then really replaces."""
+
+    def __init__(self, failures):
+        self.failures, self.calls = failures, 0
+        self._real = __import__("os").replace
+
+    def __call__(self, src, dst):
+        self.calls += 1
+        if self.calls <= self.failures:
+            raise PermissionError(13, "The process cannot access the file")
+        self._real(src, dst)
+
+
+def _files(tmp_path):
+    src, dst = tmp_path / "new.tmp", tmp_path / "decorators.json"
+    src.write_text("new", encoding="utf-8")
+    dst.write_text("old", encoding="utf-8")
+    return src, dst
+
+
+def test_replace_file_retries_permission_error_on_windows(tmp_path, monkeypatch):
+    flaky, slept = _FlakyReplace(2), []
+    monkeypatch.setattr("os.replace", flaky)
+    src, dst = _files(tmp_path)
+    replace_file(src, dst, platform="win32", sleep=slept.append)
+    assert dst.read_text(encoding="utf-8") == "new"
+    assert flaky.calls == 3 and slept == [0.05, 0.05]
+
+
+def test_replace_file_gives_up_after_five_attempts(tmp_path, monkeypatch):
+    flaky = _FlakyReplace(99)
+    monkeypatch.setattr("os.replace", flaky)
+    src, dst = _files(tmp_path)
+    with pytest.raises(PermissionError):
+        replace_file(src, dst, platform="win32", sleep=lambda s: None)
+    assert flaky.calls == 5
+    assert dst.read_text(encoding="utf-8") == "old"
+
+
+def test_replace_file_does_not_retry_elsewhere(tmp_path, monkeypatch):
+    flaky = _FlakyReplace(1)
+    monkeypatch.setattr("os.replace", flaky)
+    src, dst = _files(tmp_path)
+    with pytest.raises(PermissionError):
+        replace_file(src, dst, platform="darwin", sleep=lambda s: None)
+    assert flaky.calls == 1
+
+
+def test_saved_decorators_use_lf(tmp_path):
+    path = ensure_user_file(tmp_path)
+    save_config(load_config(path), path)
+    assert b"\r\n" not in path.read_bytes()
