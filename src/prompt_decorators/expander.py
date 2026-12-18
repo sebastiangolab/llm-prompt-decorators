@@ -86,23 +86,29 @@ class Expander:
         keys.press(Key.SELECT_ALL)
         keys.press(Key.COPY)
         changed, text = self._wait_for_copied_text(before)
+        # Deselect before restoring: if the restore fails, the user's next keystroke must not
+        # replace the whole field.
         if text is None:
+            keys.press(Key.DESELECT)
             if changed:
                 clip.restore(snap)
-            keys.press(Key.DESELECT)
             return ExpandResult.NOTHING_COPIED
 
         result = expand(text, cfg.instructions(), cfg.prefix)
         if result == text:
-            clip.restore(snap)
             keys.press(Key.DESELECT)
+            clip.restore(snap)
             return ExpandResult.NO_TAGS
 
+        pasted = False
         try:
             clip.set_text(result)
             keys.press(Key.PASTE)
+            pasted = True
             self._sleep(self._paste_delay)  # the target app reads the clipboard asynchronously
         finally:
+            if not pasted:
+                keys.press(Key.DESELECT)
             self._wait_out_retried_copy()
             clip.restore(snap)
         return ExpandResult.EXPANDED

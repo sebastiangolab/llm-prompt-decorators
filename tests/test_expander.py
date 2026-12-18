@@ -12,9 +12,11 @@ class FakeSystem:
 
     def __init__(self, field, clipboard_text, copy_works=True, config_error=False,
                  copy_delay=0.0, clear_first=False, fail_on=None, popup=False,
-                 modifiers_released=True):
+                 modifiers_released=True, restore_fails=False, write_fails=False):
         self.field = field
         self.modifiers_released = modifiers_released  # False: the user keeps holding the hotkey's keys
+        self.restore_fails = restore_fails  # another app holds the clipboard when we restore
+        self.write_fails = write_fails      # ... or when we write the expanded text
         self.popup = popup                # an autocomplete popup eats the next key press
         self.selected = False
         self.copy_delay = copy_delay      # app writes the copy this long after Cmd+C
@@ -46,6 +48,8 @@ class FakeSystem:
 
     def restore(self, snap):
         self._tick()                      # anything due has landed by now
+        if self.restore_fails:
+            raise OSError("clipboard busy")
         self.restored_at.append(self.now)
         self.clipboard = [dict(item) for item in snap]
         self.count += 1
@@ -58,6 +62,11 @@ class FakeSystem:
         return None
 
     def set_text(self, text):
+        if self.write_fails:
+            raise OSError("clipboard busy")
+        self._write(text)
+
+    def _write(self, text):               # what the app's own copy does
         self.clipboard = [{TEXT: text.encode()}]
         self.count += 1
 
@@ -81,11 +90,11 @@ class FakeSystem:
             field = self.field
             if self.clear_first:
                 self.clipboard, self.count = [], self.count + 1
-                self.pending.append((self.now + 0.1, lambda: self.set_text(field)))
+                self.pending.append((self.now + 0.1, lambda: self._write(field)))
             elif self.copy_delay:
-                self.pending.append((self.now + self.copy_delay, lambda: self.set_text(field)))
+                self.pending.append((self.now + self.copy_delay, lambda: self._write(field)))
             else:
-                self.set_text(field)
+                self._write(field)
         elif key is Key.PASTE:
             self.field = self.get_text()
 
@@ -255,3 +264,18 @@ def test_keys_held_beeps():
     assert handle_hotkey(system.expander(), is_trusted=lambda: True, request_trust=lambda: None,
                          beep=lambda: beeps.append(1)) is ExpandResult.KEYS_HELD
     assert beeps == [1]
+
+
+def test_busy_clipboard_on_restore_still_deselects_the_field():
+    s = FakeSystem(field="Just a question!", clipboard_text="old", restore_fails=True)
+    with pytest.raises(OSError):
+        s.expander().run()
+    assert not s.selected            # the next keystroke must not replace the whole prompt
+
+
+def test_failed_clipboard_write_deselects_and_restores():
+    s = FakeSystem(field="!short Q", clipboard_text="old", write_fails=True)
+    with pytest.raises(OSError):
+        s.expander().run()
+    assert not s.selected and Key.PASTE not in s.log
+    assert s.field == "!short Q" and s.clipboard_text() == "old"
