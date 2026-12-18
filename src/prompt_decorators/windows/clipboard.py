@@ -12,10 +12,19 @@ from contextlib import contextmanager
 
 from prompt_decorators.expander import Snapshot
 
-CF_TEXT, CF_OEMTEXT, CF_UNICODETEXT = 1, 7, 13
+CF_TEXT, CF_BITMAP, CF_METAFILEPICT, CF_OEMTEXT, CF_PALETTE = 1, 2, 3, 7, 9
+CF_UNICODETEXT, CF_ENHMETAFILE = 13, 14
+CF_OWNERDISPLAY, CF_DSPBITMAP, CF_DSPMETAFILEPICT, CF_DSPENHMETAFILE = 0x80, 0x82, 0x83, 0x8E
+CF_PRIVATEFIRST, CF_GDIOBJLAST = 0x200, 0x3FF
 # Handles to GDI objects or owner-drawn data, not memory: they cannot be copied as bytes.
-_HANDLE_FORMATS = frozenset({2, 3, 9, 14, 0x80, 0x82, 0x83, 0x8E})   # bitmap, metafiles, palette, ...
-_HANDLE_RANGE = range(0x200, 0x400)                                   # CF_PRIVATE*, CF_GDIOBJ*
+_HANDLE_FORMATS = frozenset({CF_BITMAP, CF_METAFILEPICT, CF_PALETTE, CF_ENHMETAFILE, CF_OWNERDISPLAY,
+                             CF_DSPBITMAP, CF_DSPMETAFILEPICT, CF_DSPENHMETAFILE})
+_HANDLE_RANGE = range(CF_PRIVATEFIRST, CF_GDIOBJLAST + 1)   # the CF_PRIVATE* and CF_GDIOBJ* ids
+
+# Another app (clipboard history, a clipboard manager) may hold the clipboard for a moment.
+_OPEN_DELAY = 0.015
+_OPEN_ATTEMPTS = 10       # ~0.15 s; busy at the start of an expansion: beep, the user retries
+_RESTORE_ATTEMPTS = 60    # ~1 s; giving up on restore would lose the user's clipboard
 _REGISTERED_FIRST = 0xC000
 
 # Clipboard history (Win+V), cloud clipboard and clipboard managers honour these.
@@ -59,14 +68,11 @@ class ClipboardBusy(OSError):
 class WinClipboard:
     """`Clipboard` backed by the Windows clipboard; `owner_hwnd` owns what we write."""
 
-    def __init__(self, owner_hwnd: int, *, open_attempts: int = 10, open_delay: float = 0.015,
-                 sleep: Callable[[float], None] = time.sleep) -> None:
-        from prompt_decorators.windows import win32
+    def __init__(self, owner_hwnd: int, *, sleep: Callable[[float], None] = time.sleep) -> None:
+        from prompt_decorators.windows import win32   # loads user32.dll: Windows only
 
         self._w = win32
         self._owner = owner_hwnd
-        self._attempts = open_attempts
-        self._delay = open_delay
         self._sleep = sleep
 
     # --- Clipboard protocol -------------------------------------------------
@@ -88,7 +94,7 @@ class WinClipboard:
         return [entry] if entry else []
 
     def restore(self, snap: Snapshot) -> None:
-        with self._opened():
+        with self._opened(_RESTORE_ATTEMPTS):
             self._w.EmptyClipboard()
             for entry in snap:
                 for key, raw in entry.items():
@@ -130,17 +136,17 @@ class WinClipboard:
 
     # --- helpers --------------------------------------------------------------
 
-    def _open(self) -> None:
-        for attempt in range(self._attempts):
+    def _open(self, attempts: int = _OPEN_ATTEMPTS) -> None:
+        for attempt in range(attempts):
             if self._w.OpenClipboard(self._owner):
                 return
-            if attempt < self._attempts - 1:
-                self._sleep(self._delay)
+            if attempt < attempts - 1:
+                self._sleep(_OPEN_DELAY)
         raise ClipboardBusy("The clipboard is in use by another app.")
 
     @contextmanager
-    def _opened(self) -> Iterator[None]:
-        self._open()
+    def _opened(self, attempts: int = _OPEN_ATTEMPTS) -> Iterator[None]:
+        self._open(attempts)
         try:
             yield
         finally:
