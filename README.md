@@ -191,7 +191,7 @@ macOS must allow the app to send the select-all / copy / paste keystrokes:
   iTerm2, VS Code…), not Python.
 - **After updating the `.app`** macOS may treat the new build as a different app (it is
   signed ad hoc, not with a developer certificate), so the permission has to be given
-  again. See [Update](#update), step 4.
+  again. See [Update on macOS](#update-on-macos), step 4.
 
 No Input Monitoring permission is needed: the hotkey is registered with the system's
 hotkey API, not by watching every keystroke.
