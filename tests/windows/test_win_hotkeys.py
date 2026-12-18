@@ -73,3 +73,14 @@ def test_exception_in_callback_is_logged_and_next_hotkey_still_works(window, hot
         assert calls == [1, 1]
     finally:
         reg.unregister()
+
+
+def test_a_failure_that_is_not_a_taken_shortcut_says_so(app):
+    """Only ERROR_HOTKEY_ALREADY_REGISTERED means another app has the shortcut."""
+    window = MessageWindow()
+    hotkeys = Hotkeys(window)
+    gone = window.hwnd
+    window.destroy()
+    window.hwnd = gone                      # a window handle Windows no longer knows
+    with pytest.raises(HotkeyUnavailable, match=r"cannot be used as a shortcut \(Windows error \d+\)"):
+        hotkeys.register(lambda: None, virtual_key=F24, modifiers=ALL_MODIFIERS)
