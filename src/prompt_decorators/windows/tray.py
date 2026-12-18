@@ -13,7 +13,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtGui import QGuiApplication, QIcon
+from PySide6.QtGui import QGuiApplication, QIcon, QImage
 from PySide6.QtWidgets import QApplication, QMenu, QStyle, QSystemTrayIcon
 
 from prompt_decorators.cheatsheet_model import CheatsheetModel
@@ -43,6 +43,12 @@ def _beep() -> None:
     import winsound
 
     winsound.MessageBeep()
+
+
+def check_app_icon() -> None:
+    """The tray icon file loads (catches a missing file or a missing Qt image plugin)."""
+    if QImage(str(_ICON)).isNull():
+        raise RuntimeError(f"Cannot load the app icon {_ICON}")
 
 
 def _app_icon() -> QIcon:
@@ -268,6 +274,7 @@ def check(user_dir: Path, path: Path) -> str:
     for name in ("win32", "message_window", "hotkeys", "clipboard", "keyboard", "foreground"):
         importlib.import_module(f"prompt_decorators.windows.{name}")   # all bundled?
     QApplication.instance() or QApplication(sys.argv[:1])
+    check_app_icon()
     TrayApp(user_dir, register=lambda *a, **k: _NoRegistration()).menu_titles()
     CheatsheetWindow(CheatsheetModel(path, _QtTextSink()))._build()
     return "tray menu and cheatsheet built"

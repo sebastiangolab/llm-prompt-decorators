@@ -40,9 +40,25 @@ a = Analysis(
     # config.py finds the defaults next to itself: keep the package layout.
     datas=[(str(ASSETS), "prompt_decorators/assets")],
     # main() imports the macOS app inside an `if`; keep it and PyObjC out.
+    # No network use: drop Python's OpenSSL (hashlib falls back to its built-in hashes).
     excludes=["tkinter", "pytest", "objc", "AppKit", "Foundation", "Quartz",
-              "ApplicationServices", "quickmachotkey", "prompt_decorators.macos"],
+              "ApplicationServices", "quickmachotkey", "prompt_decorators.macos",
+              "ssl", "_ssl", "_hashlib"],
 )
+
+
+def _unused_qt(dest: str) -> bool:
+    """Qt files a Widgets tray app never loads (risk R5: keep the download small)."""
+    name = dest.replace("\\", "/").lower()
+    if "/imageformats/" in name:
+        return "qico" not in name          # app.ico is the only image the app reads
+    return (name.endswith(("opengl32sw.dll", "libcrypto-3-x64.dll", "libssl-3-x64.dll"))
+            or "/translations/" in name    # Qt's own UI strings; the app's text is English
+            or "/tls/" in name)            # TLS backends: the app makes no network requests
+
+
+a.binaries = [entry for entry in a.binaries if not _unused_qt(entry[0])]
+a.datas = [entry for entry in a.datas if not _unused_qt(entry[0])]
 pyz = PYZ(a.pure)
 exe = EXE(
     pyz,

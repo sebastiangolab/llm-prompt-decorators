@@ -173,3 +173,13 @@ def test_main_check_on_windows(tmp_path, capsys):
 
     assert main(["--check"], user_dir=tmp_path) == 0
     assert capsys.readouterr().out == "OK: 14 decorators, tray menu and cheatsheet built\n"
+
+
+def test_app_icon_check_passes_with_the_bundled_icon():
+    tray_module.check_app_icon()
+
+
+def test_app_icon_check_fails_without_the_icon(tmp_path, monkeypatch):
+    monkeypatch.setattr(tray_module, "_ICON", tmp_path / "missing.ico")
+    with pytest.raises(RuntimeError, match="missing.ico"):
+        tray_module.check_app_icon()
