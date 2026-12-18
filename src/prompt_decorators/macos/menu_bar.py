@@ -39,15 +39,8 @@ from prompt_decorators.macos.clipboard import MacClipboard
 from prompt_decorators.macos.hotkeys import register_hotkey
 from prompt_decorators.macos.icons import menu_bar_image
 from prompt_decorators.macos.keyboard import MacKeyboard, focused_field_is_empty
-from prompt_decorators.settings import (
-    CMD,
-    CONTROL,
-    OPTION,
-    SETTINGS_FILE_NAME,
-    SHIFT,
-    Settings,
-    load_settings,
-)
+from prompt_decorators.keymaps import CMD, CONTROL, OPTION, SHIFT
+from prompt_decorators.settings import SETTINGS_FILE_NAME, Settings, load_settings
 from prompt_decorators.macos.settings_window import SettingsWindow
 from prompt_decorators.settings_model import SettingsModel
 

@@ -6,13 +6,11 @@ Kept apart from decorators.json so restoring the default decorators keeps your s
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from prompt_decorators.config import replace_file
-from prompt_decorators.keymaps import (  # noqa: F401  (Carbon masks re-exported for the Mac code)
+from prompt_decorators.config import write_text_atomic
+from prompt_decorators.keymaps import (
     CMD,
     CONTROL,
     CURRENT,
@@ -124,21 +122,13 @@ def load_settings(path: Path, keymap: Keymap = CURRENT) -> tuple[Settings, str |
         if problem:
             raise ValueError(problem)
     except (OSError, ValueError) as exc:
-        return defaults, f"Invalid settings file {path}: {exc} Using the default shortcuts."
+        reason = str(exc).rstrip(".")
+        return defaults, f"Invalid settings file {path}: {reason}. Using the default shortcuts."
     return settings, None
 
 
 def save_settings(settings: Settings, path: Path, keymap: Keymap = CURRENT) -> None:
-    """Write the settings atomically (temp file + rename)."""
     text = json.dumps({"expand": _shortcut_to_json(settings.expand, keymap),
                        "cheatsheet": _shortcut_to_json(settings.cheatsheet, keymap)},
                       indent=2, ensure_ascii=False) + "\n"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".settings-", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
-            f.write(text)
-        replace_file(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    write_text_atomic(path, text)

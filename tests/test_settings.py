@@ -92,3 +92,10 @@ def test_restore_defaults_works_when_the_file_is_broken(tmp_path):
     backup = restore_defaults(path)
     assert backup.read_text(encoding="utf-8") == "{"
     assert len(load_config(path).decorators) == 14
+
+
+def test_settings_error_reads_as_sentences(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text('{"expand": {"key_code": 14, "modifiers": ["hyper"], "key": "E"}}', encoding="utf-8")
+    _, error = load_settings(path, MAC)
+    assert error.endswith("cmd. Using the default shortcuts.")

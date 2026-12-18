@@ -221,3 +221,13 @@ def test_saved_decorators_use_lf(tmp_path):
     path = ensure_user_file(tmp_path)
     save_config(load_config(path), path)
     assert b"\r\n" not in path.read_bytes()
+
+
+def test_write_text_atomic_writes_lf_and_leaves_no_temp_file(tmp_path):
+    from prompt_decorators.config import write_text_atomic
+
+    target = tmp_path / "new" / "x.json"
+    write_text_atomic(target, "a\nb\n")
+    write_text_atomic(target, "c\n")
+    assert target.read_bytes() == b"c\n"
+    assert [p.name for p in target.parent.iterdir()] == ["x.json"]
