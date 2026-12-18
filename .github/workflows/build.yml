@@ -37,9 +37,20 @@ jobs:
         run: uv sync --locked --group dev
 
       - name: Run tests
-        run: uv run pytest -q
         env:
           QT_QPA_PLATFORM: offscreen
+        shell: bash
+        run: |
+          set -o pipefail
+          status=0
+          uv run pytest -q -rfEs --tb=short 2>&1 | tee pytest.log || status=$?
+          # Annotations are readable without signing in, unlike job logs.
+          echo "::notice title=pytest::$(tail -n 1 pytest.log)"
+          if [ "$status" -ne 0 ]; then
+            body=$(tail -c 60000 pytest.log | sed 's/%/%25/g; s/\r/%0D/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=pytest failures::$body"
+          fi
+          exit $status
 
       - name: Build PromptDecorators.app
         run: scripts/build_app.sh
@@ -81,7 +92,18 @@ jobs:
         run: uv sync --locked --group dev
 
       - name: Run tests
-        run: uv run pytest -q
+        shell: bash
+        run: |
+          set -o pipefail
+          status=0
+          uv run pytest -q -rfEs --tb=short 2>&1 | tee pytest.log || status=$?
+          # Annotations are readable without signing in, unlike job logs.
+          echo "::notice title=pytest::$(tail -n 1 pytest.log)"
+          if [ "$status" -ne 0 ]; then
+            body=$(tail -c 60000 pytest.log | sed 's/%/%25/g; s/\r/%0D/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=pytest failures::$body"
+          fi
+          exit $status
 
   release:
     name: Publish GitHub Release
