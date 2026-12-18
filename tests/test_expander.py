@@ -1,6 +1,6 @@
 import pytest
 
-from prompt_decorators.clipboard_hotkey import ExpandResult, Expander, Key, handle_hotkey
+from prompt_decorators.expander import ExpandResult, Expander, Key, handle_hotkey
 from prompt_decorators.config import Config, ConfigError, Decorator
 
 CFG = Config("!", {"short": Decorator("d", "Be short.")})
@@ -11,8 +11,10 @@ class FakeSystem:
     """A text field, a clipboard and a clock, driven by fake key presses."""
 
     def __init__(self, field, clipboard_text, copy_works=True, config_error=False,
-                 copy_delay=0.0, clear_first=False, fail_on=None, popup=False):
+                 copy_delay=0.0, clear_first=False, fail_on=None, popup=False,
+                 modifiers_released=True):
         self.field = field
+        self.modifiers_released = modifiers_released  # False: the user keeps holding the hotkey's keys
         self.popup = popup                # an autocomplete popup eats the next key press
         self.selected = False
         self.copy_delay = copy_delay      # app writes the copy this long after Cmd+C
@@ -62,6 +64,7 @@ class FakeSystem:
     # Keyboard protocol
     def wait_for_modifiers_released(self, timeout):
         self.log.append("wait")
+        return self.modifiers_released
 
     def press(self, key):
         self.log.append(key)
@@ -235,4 +238,20 @@ def test_empty_field_beeps_exactly_once():
     s, beeps = FakeSystem(field="", clipboard_text="old"), []
     handle_hotkey(s.expander(field_is_empty=lambda: True), is_trusted=lambda: True,
                   request_trust=lambda: None, beep=lambda: beeps.append(1))
+    assert beeps == [1]
+
+
+def test_modifiers_still_held_aborts_before_any_key():
+    system = FakeSystem("!short Q", "old", modifiers_released=False)
+    assert system.expander().run() is ExpandResult.KEYS_HELD
+    assert system.log == ["wait"]                       # no key pressed
+    assert system.clipboard == [{TEXT: b"old"}]         # clipboard untouched
+    assert system.count == 0
+
+
+def test_keys_held_beeps():
+    system = FakeSystem("!short Q", "old", modifiers_released=False)
+    beeps = []
+    assert handle_hotkey(system.expander(), is_trusted=lambda: True, request_trust=lambda: None,
+                         beep=lambda: beeps.append(1)) is ExpandResult.KEYS_HELD
     assert beeps == [1]

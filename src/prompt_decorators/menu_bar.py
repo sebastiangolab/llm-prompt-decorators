@@ -36,9 +36,9 @@ from prompt_decorators.clipboard_hotkey import (
     MacClipboard,
     MacKeyboard,
     focused_field_is_empty,
-    handle_hotkey,
     register_hotkey,
 )
+from prompt_decorators.hotkey_gate import ExpandGate
 from prompt_decorators.icons import menu_bar_image
 from prompt_decorators.config import USER_FILE_NAME, ensure_user_file, load_config
 from prompt_decorators.settings import (
@@ -136,11 +136,6 @@ TERMINAL_BUNDLE_IDS = frozenset({
 })
 
 
-# Hotkey presses made while an expansion blocks the main thread are delivered right after
-# it ends; presses this soon after the last one finished are dropped instead of replayed.
-HOTKEY_COOLDOWN = 0.3
-
-
 class MenuBarApp:
     def __init__(self, user_dir: Path, *, is_trusted: Callable[[], bool] = permissions.is_trusted,
                  app_is_active: Callable[[], bool] = _app_is_active,
@@ -149,10 +144,9 @@ class MenuBarApp:
                  register: Callable[..., object] = register_hotkey) -> None:
         self.user_dir = user_dir
         self._is_trusted = is_trusted
-        self._app_is_active = app_is_active
-        self._clock = clock
-        self._frontmost_bundle_id = frontmost_bundle_id
-        self._ignore_hotkey_until = float("-inf")
+        self.gate = ExpandGate(own_app_is_active=app_is_active, frontmost_app=frontmost_bundle_id,
+                               terminals=TERMINAL_BUNDLE_IDS, is_trusted=is_trusted,
+                               request_trust=permissions.request_trust, clock=clock)
         self.status_item = None
         self._register = register
         self._cheatsheet: CheatsheetWindow | None = None
@@ -271,21 +265,7 @@ class MenuBarApp:
             self.show_cheatsheet, virtual_key=cheatsheet.key_code, modifiers=cheatsheet.modifiers))
 
     def on_expand_hotkey(self, expander, beep: Callable[[], None]) -> None:
-        if self._clock() < self._ignore_hotkey_until:
-            return   # queued up while the previous expansion ran (rage-clicking)
-        if self._app_is_active():
-            # Our own window is in front: the expander would block the run loop that
-            # has to process its synthetic copy, freezing the UI until the timeout.
-            beep()
-            return
-        if self._frontmost_bundle_id() in TERMINAL_BUNDLE_IDS:
-            beep()
-            return
-        try:
-            handle_hotkey(expander, is_trusted=self._is_trusted,
-                          request_trust=permissions.request_trust, beep=beep)
-        finally:
-            self._ignore_hotkey_until = self._clock() + HOTKEY_COOLDOWN
+        self.gate.on_hotkey(expander, beep)
 
     def _expand_display(self) -> str:
         return self._settings.expand.display() if self._settings else "the expand shortcut"
