@@ -1,7 +1,7 @@
 [project]
 name = "prompt-decorators"
 version = "0.3.0"
-description = "Expand !tags in any macOS text field into LLM answer-style instructions"
+description = "Expand !tags in any text field on macOS and Windows into LLM answer-style instructions"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.13,<3.14"

@@ -6,6 +6,10 @@ All notable changes to Prompt Decorators are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Windows 10 and 11 support: tray app, the same shortcuts with Ctrl, cheatsheet, settings and a zip
+  in GitHub Releases.
+
 ### Changed
 - **Quit Prompt Decorators** in the menu bar no longer shows the ⌘Q shortcut.
 
