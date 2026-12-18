@@ -72,15 +72,16 @@ class _FakeRegistration:
 
 
 def test_apply_settings_reregisters_both_hotkeys_and_updates_the_menu(tmp_path):
-    from prompt_decorators.settings import CMD, CONTROL, DEFAULT_SETTINGS, Settings, Shortcut
+    from prompt_decorators.settings import CMD, CONTROL, Settings, Shortcut, default_settings
 
     log = []
     app = MenuBarApp(tmp_path, is_trusted=lambda: True,
                      register=lambda cb, *, virtual_key, modifiers: _FakeRegistration(log, virtual_key, modifiers))
-    app.apply_settings(DEFAULT_SETTINGS)
+    defaults = default_settings()
+    app.apply_settings(defaults)
     assert log == [("register", 14, 768), ("register", 14, 2304)]
     log.clear()
-    app.apply_settings(Settings(DEFAULT_SETTINGS.expand, Shortcut(17, CMD | CONTROL, "T")))
+    app.apply_settings(Settings(defaults.expand, Shortcut(17, CMD | CONTROL, "T")))
     assert log == [("unregister", 14, 768), ("unregister", 14, 2304),
                    ("register", 14, 768), ("register", 17, CMD | CONTROL)]
     show = app.menu.itemArray()[0]
@@ -88,12 +89,12 @@ def test_apply_settings_reregisters_both_hotkeys_and_updates_the_menu(tmp_path):
 
 
 def test_pause_and_resume_hotkeys_while_recording(tmp_path):
-    from prompt_decorators.settings import DEFAULT_SETTINGS
+    from prompt_decorators.settings import default_settings
 
     log = []
     app = MenuBarApp(tmp_path, is_trusted=lambda: True,
                      register=lambda cb, *, virtual_key, modifiers: _FakeRegistration(log, virtual_key, modifiers))
-    app.apply_settings(DEFAULT_SETTINGS)
+    app.apply_settings(default_settings())
     log.clear()
     app.pause_hotkeys()
     assert [e[0] for e in log] == ["unregister", "unregister"]

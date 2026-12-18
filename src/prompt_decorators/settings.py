@@ -49,9 +49,6 @@ def default_settings(keymap: Keymap = CURRENT) -> Settings:
     return Settings(expand=Shortcut(*expand), cheatsheet=Shortcut(*cheatsheet))
 
 
-DEFAULT_SETTINGS = default_settings()
-
-
 def shortcut_from_event(key_code: int, ns_flags: int, characters: str) -> Shortcut:
     """Build a macOS Shortcut from a recorded key press (NSEvent keyCode, modifierFlags, charactersIgnoringModifiers)."""
     mask = 0
