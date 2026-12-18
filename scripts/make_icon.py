@@ -1,4 +1,5 @@
-"""Draw the app icon (a speech bubble with sparkles on a gradient) and build packaging/AppIcon.icns.
+"""Draw the app icon (a speech bubble with sparkles on a gradient): packaging/AppIcon.icns for macOS
+and src/prompt_decorators/assets/app.ico for Windows.
 
 Run:  uv run python scripts/make_icon.py [preview.png]
 Needs macOS (AppKit for drawing, iconutil for the .icns). Tweak the colours below and rerun.
@@ -13,6 +14,7 @@ import tempfile
 from pathlib import Path
 
 from AppKit import (
+    NSAffineTransform,
     NSBezierPath,
     NSBitmapImageRep,
     NSColor,
@@ -22,10 +24,13 @@ from AppKit import (
     NSShadow,
 )
 
+from ico import write_ico
 from prompt_decorators.macos.icons import bubble_path, sparkle_path
 
 ROOT = Path(__file__).resolve().parent.parent
 ICNS = ROOT / "packaging" / "AppIcon.icns"
+ICO = ROOT / "src" / "prompt_decorators" / "assets" / "app.ico"
+ICO_SIZES = (16, 20, 24, 32, 40, 48, 64, 256)
 
 TOP = (0.56, 0.36, 1.00)      # violet
 BOTTOM = (0.18, 0.47, 0.96)   # blue
@@ -37,13 +42,21 @@ def _rgb(c, a=1.0):
     return NSColor.colorWithSRGBRed_green_blue_alpha_(c[0], c[1], c[2], a)
 
 
-def draw(size: int) -> NSBitmapImageRep:
+def draw(size: int, margin: float = 100) -> NSBitmapImageRep:
+    """The icon at `size` pixels; `margin` is the empty border on a 1024 canvas (macOS grid: 100)."""
     rep = NSBitmapImageRep.alloc().initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel_(
         None, size, size, 8, 4, True, False, "NSCalibratedRGBColorSpace", 0, 0)
     ctx = NSGraphicsContext.graphicsContextWithBitmapImageRep_(rep)
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.setCurrentContext_(ctx)
     s = size / 1024.0
+    # Draw on the macOS grid, scaled about the centre so the square fills 1024 - 2 * margin.
+    scale = (1024 - 2 * margin) / 824
+    transform = NSAffineTransform.transform()
+    transform.translateXBy_yBy_(size / 2, size / 2)
+    transform.scaleBy_(scale)
+    transform.translateXBy_yBy_(-size / 2, -size / 2)
+    transform.concat()
 
     # Background: the macOS icon grid's rounded square (824 pt inside a 1024 canvas).
     bg = NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
@@ -82,8 +95,12 @@ def draw(size: int) -> NSBitmapImageRep:
     return rep
 
 
+def png_bytes(rep: NSBitmapImageRep) -> bytes:
+    return bytes(rep.representationUsingType_properties_(NSPNGFileType, {}))
+
+
 def write_png(rep: NSBitmapImageRep, path: Path) -> None:
-    rep.representationUsingType_properties_(NSPNGFileType, {}).writeToFile_atomically_(str(path), True)
+    path.write_bytes(png_bytes(rep))
 
 
 def main(argv: list[str]) -> int:
@@ -98,6 +115,9 @@ def main(argv: list[str]) -> int:
         if len(argv) > 1:
             shutil.copyfile(iconset / "icon_512x512@2x.png", argv[1])
     print(f"Wrote {ICNS}")
+    # Windows icons fill more of their square than macOS ones.
+    write_ico({size: png_bytes(draw(size, margin=40)) for size in ICO_SIZES}, ICO)
+    print(f"Wrote {ICO}")
     return 0
 
 

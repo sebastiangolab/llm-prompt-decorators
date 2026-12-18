@@ -105,12 +105,36 @@ jobs:
           fi
           exit $status
 
-      - name: Run from source (temporary, replaced by the exe smoke test)
-        shell: bash
+      - name: Build PromptDecorators.exe
+        shell: pwsh
+        run: ./scripts/build_app.ps1
+
+      - name: Smoke-test the exe
+        shell: pwsh
         run: |
-          out=$(uv run prompt-decorators --check 2>&1) || true
-          echo "::notice title=check::$out"
-          test "$out" = "OK: 14 decorators, tray menu and cheatsheet built"
+          $env:APPDATA = "$env:RUNNER_TEMP\appdata"
+          $p = Start-Process dist\PromptDecorators\PromptDecorators.exe -ArgumentList '--check' -Wait -PassThru
+          $log = "$env:APPDATA\PromptDecorators\app.log"
+          $text = if (Test-Path $log) { (Get-Content $log -Raw) } else { "" }
+          $text = "exit $($p.ExitCode) $text" -replace '%','%25' -replace "`r",'%0D' -replace "`n",'%0A'
+          Write-Output "::notice title=check::$text"
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: Report the size
+        shell: pwsh
+        run: |
+          $zip = (Get-Item dist\PromptDecorators-Windows-x64.zip).Length / 1MB
+          $files = Get-ChildItem dist\PromptDecorators -Recurse -File
+          $total = ($files | Measure-Object Length -Sum).Sum / 1MB
+          $top = ($files | Sort-Object Length -Descending | Select-Object -First 12 |
+                  ForEach-Object { "{0} {1:N1}" -f $_.Name, ($_.Length / 1MB) }) -join ', '
+          Write-Output ("::notice title=size::zip {0:N1} MB, unzipped {1:N1} MB; largest: {2}" -f $zip, $total, $top)
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PromptDecorators-Windows-x64
+          path: dist/PromptDecorators-Windows-x64.zip
+          if-no-files-found: error
 
   release:
     name: Publish GitHub Release
