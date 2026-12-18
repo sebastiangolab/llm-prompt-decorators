@@ -28,6 +28,9 @@ KEYEVENTF_KEYUP = 0x0002
 MAPVK_VK_TO_VSC = 0
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 MB_OK, MB_ICONINFORMATION = 0x0, 0x40
+QS_SENDMESSAGE = 0x0040
+PM_NOREMOVE = 0x0000
+PM_QS_SENDMESSAGE = QS_SENDMESSAGE << 16
 
 WNDPROC = ctypes.WINFUNCTYPE(LRESULT, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
 
@@ -77,6 +80,10 @@ CreateWindowExW = _bind(user32, "CreateWindowExW", w.HWND, w.DWORD, w.LPCWSTR, w
 DestroyWindow = _bind(user32, "DestroyWindow", w.BOOL, w.HWND)
 DefWindowProcW = _bind(user32, "DefWindowProcW", LRESULT, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
 PostMessageW = _bind(user32, "PostMessageW", w.BOOL, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
+PeekMessageW = _bind(user32, "PeekMessageW", w.BOOL, ctypes.POINTER(w.MSG), w.HWND, w.UINT, w.UINT,
+                     w.UINT)
+MsgWaitForMultipleObjectsEx = _bind(user32, "MsgWaitForMultipleObjectsEx", w.DWORD, w.DWORD,
+                                    ctypes.POINTER(w.HANDLE), w.DWORD, w.DWORD, w.DWORD)
 GetModuleHandleW = _bind(kernel32, "GetModuleHandleW", w.HMODULE, w.LPCWSTR)
 MessageBoxW = _bind(user32, "MessageBoxW", ctypes.c_int, w.HWND, w.LPCWSTR, w.LPCWSTR, w.UINT)
 

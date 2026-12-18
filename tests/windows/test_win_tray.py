@@ -68,7 +68,7 @@ def make_app(tmp_path, *, taken=(), log=None, notes=None, beeps=None, keyboard=N
                    own_app_is_active=lambda: False, frontmost_app=lambda: "notepad.exe",
                    keyboard=keyboard or FakeKeyboard(),
                    beep=lambda: (beeps if beeps is not None else []).append(1),
-                   notify=(notes if notes is not None else []).append)
+                   notify=(notes if notes is not None else []).append, sleep=lambda seconds: None)
     tray.log = log
     return tray
 

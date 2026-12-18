@@ -12,6 +12,7 @@ import itertools
 import time
 import traceback
 from collections.abc import Callable
+from ctypes import wintypes
 
 from prompt_decorators.windows import win32
 
@@ -60,4 +61,21 @@ class MessageWindow:
         return 0
 
 
-pumping_sleep = time.sleep   # TEMPORARY: RED step, replaced by the real implementation
+def pumping_sleep(seconds: float) -> None:
+    """Sleep, but keep answering messages other apps send to this thread meanwhile.
+
+    After a clipboard write our window owns the clipboard; the next app that empties it
+    sends us WM_DESTROYCLIPBOARD and waits for the answer. A plain sleep would hold up
+    that app's copy until we are done. Posted messages (WM_HOTKEY) stay queued for Qt.
+    """
+    deadline = time.monotonic() + seconds
+    msg = wintypes.MSG()
+    while True:
+        # Peeking delivers pending sent messages; PM_QS_SENDMESSAGE takes nothing posted.
+        win32.PeekMessageW(ctypes.byref(msg), None, 0, 0,
+                           win32.PM_NOREMOVE | win32.PM_QS_SENDMESSAGE)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
+        win32.MsgWaitForMultipleObjectsEx(0, None, max(1, int(remaining * 1000)),
+                                          win32.QS_SENDMESSAGE, 0)

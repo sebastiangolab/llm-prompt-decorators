@@ -63,6 +63,7 @@ class TrayApp:
                  frontmost_app: Callable[[], str | None] | None = None, keyboard=None,
                  beep: Callable[[], None] | None = None,
                  notify: Callable[[str], None] | None = None,
+                 sleep: Callable[[float], None] | None = None,
                  clock: Callable[[], float] = time.monotonic) -> None:
         from prompt_decorators.windows import foreground
 
@@ -72,6 +73,7 @@ class TrayApp:
         self._clipboard = clipboard
         self._keyboard = keyboard
         self._beep = beep or _beep
+        self._sleep_fn = sleep
         self._notify = notify or self._show_balloon
         self.gate = ExpandGate(
             own_app_is_active=own_app_is_active or foreground.own_window_is_active,
@@ -107,14 +109,25 @@ class TrayApp:
         if self._clipboard is None:
             from prompt_decorators.windows.clipboard import WinClipboard
 
-            self._clipboard = WinClipboard(self._window().hwnd)
+            from prompt_decorators.windows.message_window import pumping_sleep
+
+            self._clipboard = WinClipboard(self._window().hwnd, sleep=pumping_sleep)
         return self._clipboard
+
+    def _sleep(self, seconds: float) -> None:
+        """Waits during an expansion keep answering other apps' messages (see pumping_sleep)."""
+        if self._sleep_fn is None:
+            from prompt_decorators.windows.message_window import pumping_sleep
+
+            self._sleep_fn = pumping_sleep
+        self._sleep_fn(seconds)
 
     def _get_keyboard(self):
         if self._keyboard is None:
             from prompt_decorators.windows.keyboard import WinKeyboard
+            from prompt_decorators.windows.message_window import pumping_sleep
 
-            self._keyboard = WinKeyboard()
+            self._keyboard = WinKeyboard(sleep=pumping_sleep)
         return self._keyboard
 
     # --- menu ------------------------------------------------------------------
@@ -182,7 +195,7 @@ class TrayApp:
         self.user_file()
         self._create_tray_icon()
         self._expander = Expander(self._get_clipboard(), self._get_keyboard(),
-                                  lambda: load_config(self.user_file()))
+                                  lambda: load_config(self.user_file()), sleep=self._sleep)
         settings, error = load_settings(self.user_dir / SETTINGS_FILE_NAME, WINDOWS)
         if error:
             print(error, file=sys.stderr)
