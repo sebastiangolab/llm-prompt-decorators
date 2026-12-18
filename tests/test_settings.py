@@ -4,12 +4,15 @@ from datetime import datetime
 import pytest
 
 from prompt_decorators.config import ensure_user_file, load_config, restore_defaults, save_config, add_decorator
+from prompt_decorators.keymaps import MAC
 from prompt_decorators.settings import (
-    CMD, CONTROL, OPTION, SHIFT, DEFAULT_SETTINGS, Settings, Shortcut,
-    load_settings, save_settings, shortcut_from_event, validate,
+    CMD, CONTROL, OPTION, SHIFT, Settings, Shortcut,
+    default_settings, load_settings, save_settings, shortcut_from_event, validate,
 )
 
+# These tests pin the macOS keymap explicitly, so they also run on Windows.
 E = 14
+DEFAULT_SETTINGS = default_settings(MAC)
 
 
 def test_default_shortcuts_are_the_original_ones():
@@ -18,25 +21,25 @@ def test_default_shortcuts_are_the_original_ones():
 
 
 def test_shortcut_display_uses_mac_symbols_in_standard_order():
-    assert Shortcut(E, CMD | SHIFT | OPTION | CONTROL, "E").display() == "⌃⌥⇧⌘E"
-    assert Shortcut(E, CMD | SHIFT, "E").display() == "⇧⌘E"
+    assert Shortcut(E, CMD | SHIFT | OPTION | CONTROL, "E").display(MAC) == "⌃⌥⇧⌘E"
+    assert Shortcut(E, CMD | SHIFT, "E").display(MAC) == "⇧⌘E"
 
 
 def test_missing_file_gives_defaults(tmp_path):
-    assert load_settings(tmp_path / "settings.json") == (DEFAULT_SETTINGS, None)
+    assert load_settings(tmp_path / "settings.json", MAC) == (DEFAULT_SETTINGS, None)
 
 
 def test_save_and_load_round_trip(tmp_path):
     path = tmp_path / "settings.json"
     s = Settings(expand=Shortcut(17, CMD | CONTROL, "T"), cheatsheet=DEFAULT_SETTINGS.cheatsheet)
-    save_settings(s, path)
-    assert load_settings(path) == (s, None)
+    save_settings(s, path, MAC)
+    assert load_settings(path, MAC) == (s, None)
     assert json.loads(path.read_text())["expand"] == {"key_code": 17, "modifiers": ["control", "cmd"], "key": "T"}
 
 
 def test_saved_settings_use_lf(tmp_path):
     path = tmp_path / "settings.json"
-    save_settings(DEFAULT_SETTINGS, path)
+    save_settings(DEFAULT_SETTINGS, path, MAC)
     assert b"\r\n" not in path.read_bytes()
 
 
@@ -45,25 +48,25 @@ def test_saved_settings_use_lf(tmp_path):
 def test_broken_file_falls_back_to_defaults_with_an_error(tmp_path, content):
     path = tmp_path / "settings.json"
     path.write_text(content)
-    settings, error = load_settings(path)
+    settings, error = load_settings(path, MAC)
     assert settings == DEFAULT_SETTINGS and "settings.json" in error
 
 
 def test_partial_file_keeps_the_other_default(tmp_path):
     path = tmp_path / "settings.json"
     path.write_text('{"expand": {"key_code": 17, "modifiers": ["cmd", "control"], "key": "T"}}')
-    settings, error = load_settings(path)
+    settings, error = load_settings(path, MAC)
     assert error is None and settings.cheatsheet == DEFAULT_SETTINGS.cheatsheet
 
 
 @pytest.mark.parametrize("shortcut", [Shortcut(E, 0, "E"), Shortcut(E, SHIFT, "E")])
 def test_validate_needs_cmd_control_or_option(shortcut):
-    assert "Cmd, Control or Option" in validate(Settings(shortcut, DEFAULT_SETTINGS.cheatsheet))
+    assert "Cmd, Control or Option" in validate(Settings(shortcut, DEFAULT_SETTINGS.cheatsheet), MAC)
 
 
 def test_validate_rejects_the_same_shortcut_twice():
-    assert "different" in validate(Settings(DEFAULT_SETTINGS.expand, DEFAULT_SETTINGS.expand))
-    assert validate(DEFAULT_SETTINGS) is None
+    assert "different" in validate(Settings(DEFAULT_SETTINGS.expand, DEFAULT_SETTINGS.expand), MAC)
+    assert validate(DEFAULT_SETTINGS, MAC) is None
 
 
 def test_shortcut_from_event_flags_and_key_names():
