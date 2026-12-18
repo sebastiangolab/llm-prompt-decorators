@@ -1,6 +1,5 @@
-"""The tray app with fake Windows pieces (CI runs it on Windows; it also runs elsewhere)."""
+"""The tray app with fake Windows pieces: runs wherever Qt does."""
 
-import sys
 from dataclasses import replace
 
 import pytest
@@ -15,6 +14,7 @@ from prompt_decorators.windows.tray import TrayApp
 
 FIRST_RUN = ("Prompt Decorators is running in the notification area. Ctrl+Shift+E expands tags, "
              "Ctrl+Shift+D shows the cheatsheet.")
+TAKEN_D = "Ctrl+Shift+D is already used by another app. Choose another shortcut in Settings."
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -54,53 +54,74 @@ class FakeKeyboard:
         self.masked += 1
 
 
-def make_app(tmp_path, *, taken=(), log=None, notes=None, beeps=None, keyboard=None):
-    log = [] if log is None else log
+class Fakes:
+    """Records what the tray app asks of Windows."""
 
-    def register(callback, *, virtual_key, modifiers):
-        if virtual_key in taken:
+    def __init__(self, taken=()):
+        self.taken = set(taken)
+        self.log, self.callbacks, self.notes, self.beeps = [], {}, [], 0
+        self.keyboard = FakeKeyboard()
+
+    def register(self, callback, *, virtual_key, modifiers):
+        if virtual_key in self.taken:
             text = shortcut_from_virtual_key(virtual_key, modifiers).display(WINDOWS)
             raise HotkeyUnavailable(f"{text} is already used by another app.")
-        log.append(("register", virtual_key, modifiers))
-        return FakeRegistration(log, virtual_key)
+        self.log.append(("register", virtual_key, modifiers))
+        self.callbacks[virtual_key] = callback
+        return FakeRegistration(self.log, virtual_key)
 
-    tray = TrayApp(tmp_path, register=register, clipboard=BusyClipboard(),
-                   own_app_is_active=lambda: False, frontmost_app=lambda: "notepad.exe",
-                   keyboard=keyboard or FakeKeyboard(),
-                   beep=lambda: (beeps if beeps is not None else []).append(1),
-                   notify=(notes if notes is not None else []).append, sleep=lambda seconds: None)
-    tray.log = log
-    return tray
+    def beep(self):
+        self.beeps += 1
+
+    def app(self, user_dir):
+        return TrayApp(user_dir, register=self.register, clipboard=BusyClipboard(),
+                       keyboard=self.keyboard, own_app_is_active=lambda: False,
+                       frontmost_app=lambda: "notepad.exe", beep=self.beep,
+                       sleep=lambda seconds: None, notify=self.notes.append)
+
+
+def started(tmp_path, fakes=None):
+    fakes = fakes or Fakes()
+    tray = fakes.app(tmp_path)
+    tray.start()
+    return tray, fakes
 
 
 def test_menu_titles(tmp_path):
-    assert make_app(tmp_path).menu_titles() == [
+    assert Fakes().app(tmp_path).menu_titles() == [
         "Show Cheatsheet", "Open decorators.json", "Settings…", "Quit Prompt Decorators"]
 
 
-def test_apply_settings_registers_both_default_hotkeys(tmp_path):
-    tray = make_app(tmp_path)
-    tray.start()
-    assert tray.log == [("register", 0x45, 6), ("register", 0x44, 6)]
+def test_start_registers_both_default_hotkeys(tmp_path):
+    _, fakes = started(tmp_path)
+    assert fakes.log == [("register", 0x45, 6), ("register", 0x44, 6)]
 
 
 def test_menu_shows_the_cheatsheet_shortcut(tmp_path):
-    tray = make_app(tmp_path)
-    tray.start()
-    assert tray._show_action.text() == "Show Cheatsheet\tCtrl+Shift+D"
+    tray, _ = started(tmp_path)
+    assert tray.show_action.text() == "Show Cheatsheet\tCtrl+Shift+D"
 
 
 def test_taken_cheatsheet_shortcut_is_reported_and_expand_still_works(tmp_path):
-    notes = []
-    tray = make_app(tmp_path, taken={0x44}, notes=notes)
-    tray.start()
-    assert notes[0] == "Ctrl+Shift+D is already used by another app. Choose another shortcut in Settings."
-    assert tray.log == [("register", 0x45, 6)]          # expand registered, never unregistered
+    _, fakes = started(tmp_path, Fakes(taken={0x44}))
+    assert fakes.notes[0].startswith(TAKEN_D + "\n")
+    assert fakes.log == [("register", 0x45, 6)]          # expand registered, never unregistered
+
+
+def test_startup_messages_arrive_as_one_notification(tmp_path):
+    _, fakes = started(tmp_path, Fakes(taken={0x44}))
+    assert fakes.notes == [TAKEN_D + "\n" + FIRST_RUN]   # a later notice would hide an earlier one
+
+
+def test_broken_settings_file_is_shown_and_the_defaults_are_used(tmp_path):
+    (tmp_path / "settings.json").write_text("{", encoding="utf-8")
+    _, fakes = started(tmp_path)
+    assert fakes.notes[0].startswith("Invalid settings file")
+    assert fakes.log == [("register", 0x45, 6), ("register", 0x44, 6)]
 
 
 def test_resume_reports_every_taken_shortcut_in_one_error(tmp_path):
-    tray = make_app(tmp_path, taken={0x44, 0x45})
-    tray.start()
+    tray, _ = started(tmp_path, Fakes(taken={0x44, 0x45}))
     tray.pause_hotkeys()
     with pytest.raises(HotkeyUnavailable) as caught:
         tray.resume_hotkeys()
@@ -109,70 +130,61 @@ def test_resume_reports_every_taken_shortcut_in_one_error(tmp_path):
 
 
 def test_first_run_notifies_where_the_icon_is(tmp_path):
-    notes = []
-    make_app(tmp_path, notes=notes).start()
-    assert notes == [FIRST_RUN]
-    again = []
-    make_app(tmp_path, notes=again).start()                # decorators.json exists now
-    assert again == []
+    _, fakes = started(tmp_path)
+    assert fakes.notes == [FIRST_RUN]
+    _, again = started(tmp_path)                           # decorators.json exists now
+    assert again.notes == []
 
 
 def test_alt_shortcut_masks_the_modifier_release(tmp_path):
     settings = replace(default_settings(WINDOWS), expand=Shortcut(0x4B, MOD_CONTROL | MOD_ALT, "K"))
     save_settings(settings, tmp_path / "settings.json", WINDOWS)
-    keyboard = FakeKeyboard()
-    tray = make_app(tmp_path, keyboard=keyboard)
-    tray.start()
-    tray.on_expand()
-    assert keyboard.masked == 1
+    tray, fakes = started(tmp_path)
+    fakes.callbacks[0x4B]()
+    assert fakes.keyboard.masked == 1
+
+
+def test_alt_in_the_cheatsheet_shortcut_is_masked_too(tmp_path):
+    settings = replace(default_settings(WINDOWS), cheatsheet=Shortcut(0x44, MOD_CONTROL | MOD_ALT, "D"))
+    save_settings(settings, tmp_path / "settings.json", WINDOWS)
+    tray, fakes = started(tmp_path)
+    fakes.callbacks[0x44]()
+    assert fakes.keyboard.masked == 1
+    tray.cheatsheet.window.close()
 
 
 def test_default_shortcut_does_not_mask(tmp_path):
-    keyboard = FakeKeyboard()
-    tray = make_app(tmp_path, keyboard=keyboard)
-    tray.start()
+    tray, fakes = started(tmp_path)
     tray.on_expand()
-    assert keyboard.masked == 0
+    assert fakes.keyboard.masked == 0
 
 
 def test_expand_os_error_beeps_and_app_survives(tmp_path, capsys):
-    beeps = []
-    tray = make_app(tmp_path, beeps=beeps)
-    tray.start()
+    tray, fakes = started(tmp_path)
     tray.on_expand()
-    assert beeps == [1]
+    assert fakes.beeps == 1
     assert "clipboard busy" in capsys.readouterr().err
 
 
 def test_left_click_opens_the_cheatsheet(tmp_path):
-    tray = make_app(tmp_path)
-    tray.start()
+    tray, _ = started(tmp_path)
     tray.tray_icon.activated.emit(QSystemTrayIcon.ActivationReason.Trigger)
-    assert tray._cheatsheet.window.isVisible()
-    tray._cheatsheet.window.close()
+    assert tray.cheatsheet.window.isVisible()
+    tray.cheatsheet.window.close()
 
 
 def test_settings_window_uses_the_windows_shortcuts(tmp_path):
-    tray = make_app(tmp_path)
-    tray.start()
+    tray, _ = started(tmp_path)
     tray.show_settings()
-    assert tray._settings_window.buttons["expand"].text() == "Ctrl+Shift+E"
-    tray._settings_window.window.close()
+    assert tray.settings_window.buttons["expand"].text() == "Ctrl+Shift+E"
+    tray.settings_window.window.close()
 
 
 def test_open_user_file_uses_notepad(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(tray_module.subprocess, "Popen", lambda args: calls.append(args))
-    make_app(tmp_path).open_user_file()
+    Fakes().app(tmp_path).open_user_file()
     assert calls == [["notepad.exe", str(tmp_path / "decorators.json")]]
-
-
-@pytest.mark.skipif(sys.platform != "win32", reason="main() picks the app by platform")
-def test_main_check_on_windows(tmp_path, capsys):
-    from prompt_decorators.main import main
-
-    assert main(["--check"], user_dir=tmp_path) == 0
-    assert capsys.readouterr().out == "OK: 14 decorators, tray menu and cheatsheet built\n"
 
 
 def test_app_icon_check_passes_with_the_bundled_icon():

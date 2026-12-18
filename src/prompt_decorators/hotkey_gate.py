@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
-from prompt_decorators.expander import handle_hotkey
+from prompt_decorators.expander import Expander, handle_hotkey
 
 
 class HotkeyUnavailable(Exception):
@@ -32,7 +32,7 @@ class ExpandGate:
         self._cooldown = cooldown
         self._ignore_until = float("-inf")
 
-    def on_hotkey(self, expander, beep: Callable[[], None]) -> None:
+    def on_hotkey(self, expander: Expander, beep: Callable[[], None]) -> None:
         if self._clock() < self._ignore_until:
             return   # queued up while the previous expansion ran (rage-clicking)
         if self._own_app_is_active():
