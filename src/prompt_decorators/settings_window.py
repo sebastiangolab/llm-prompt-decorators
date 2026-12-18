@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import replace
-from pathlib import Path
 
 import objc
 from AppKit import (
@@ -26,55 +24,11 @@ from AppKit import (
     NSWindowStyleMaskTitled,
 )
 
-from prompt_decorators.config import restore_defaults
-from prompt_decorators.settings import (
-    DEFAULT_SETTINGS,
-    Settings,
-    Shortcut,
-    load_settings,
-    save_settings,
-    shortcut_from_event,
-    validate,
-)
+from prompt_decorators.settings import Shortcut, shortcut_from_event
+from prompt_decorators.settings_model import SettingsModel
 
 _ESCAPE = 53
 ACTIONS = (("expand", "Expand tags:"), ("cheatsheet", "Show cheatsheet:"))
-
-
-class SettingsModel:
-    """GUI-free state: the saved shortcuts and the decorators reset."""
-
-    def __init__(self, settings_path: Path, decorators_path: Path, *,
-                 apply: Callable[[Settings], None], on_restored: Callable[[], None]) -> None:
-        self._settings_path = settings_path
-        self._decorators_path = decorators_path
-        self._apply = apply
-        self._on_restored = on_restored
-        self.settings, self.error = load_settings(settings_path)
-
-    def set_shortcut(self, action: str, shortcut: Shortcut) -> str | None:
-        """Save and apply a new shortcut for "expand" or "cheatsheet"; return an error or None."""
-        return self._use(replace(self.settings, **{action: shortcut}))
-
-    def reset_shortcuts(self) -> str | None:
-        return self._use(DEFAULT_SETTINGS)
-
-    def restore_decorators(self) -> str:
-        backup = restore_defaults(self._decorators_path)
-        self._on_restored()
-        return f"Default decorators restored. Your previous file was saved as {backup.name}."
-
-    def _use(self, settings: Settings) -> str | None:
-        problem = validate(settings)
-        if problem:
-            return problem
-        try:
-            save_settings(settings, self._settings_path)
-        except OSError as exc:
-            return f"Cannot save settings: {exc}"
-        self.settings, self.error = settings, None
-        self._apply(settings)
-        return None
 
 
 def _confirm_restore() -> bool:
@@ -164,7 +118,8 @@ class SettingsWindow:
         elif shortcut is None:
             self._set_status("")
         else:
-            self._set_status(f"Saved: {shortcut.display()}")
+            note = self.model.last_warning
+            self._set_status(f"Saved: {shortcut.display()}" + (f" {note}" if note else ""))
 
     def cancel_recording(self) -> None:
         self.finish_recording(None)

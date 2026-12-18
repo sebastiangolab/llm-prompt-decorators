@@ -1,6 +1,6 @@
 import pytest
 
-from prompt_decorators.cheatsheet_window import CheatsheetModel, Row
+from prompt_decorators.cheatsheet_model import CheatsheetModel, Row
 from prompt_decorators.config import add_decorator, ensure_user_file, load_config, save_config
 
 
