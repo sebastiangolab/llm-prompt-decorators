@@ -2,7 +2,8 @@ import pytest
 from AppKit import NSApplication
 from Foundation import NSIndexSet
 
-from prompt_decorators.cheatsheet_window import CheatsheetModel, CheatsheetWindow
+from prompt_decorators.cheatsheet_model import CheatsheetModel
+from prompt_decorators.macos.cheatsheet_window import CheatsheetWindow
 from prompt_decorators.config import ensure_user_file
 
 

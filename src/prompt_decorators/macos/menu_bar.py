@@ -29,18 +29,16 @@ from AppKit import (
 )
 from PyObjCTools import AppHelper
 
-from prompt_decorators import permissions
-from prompt_decorators.cheatsheet_window import CheatsheetModel, CheatsheetWindow
-from prompt_decorators.clipboard_hotkey import (
-    Expander,
-    MacClipboard,
-    MacKeyboard,
-    focused_field_is_empty,
-    register_hotkey,
-)
-from prompt_decorators.hotkey_gate import ExpandGate
-from prompt_decorators.icons import menu_bar_image
+from prompt_decorators.cheatsheet_model import CheatsheetModel
 from prompt_decorators.config import USER_FILE_NAME, ensure_user_file, load_config
+from prompt_decorators.expander import Expander
+from prompt_decorators.hotkey_gate import ExpandGate
+from prompt_decorators.macos import permissions
+from prompt_decorators.macos.cheatsheet_window import CheatsheetWindow
+from prompt_decorators.macos.clipboard import MacClipboard
+from prompt_decorators.macos.hotkeys import register_hotkey
+from prompt_decorators.macos.icons import menu_bar_image
+from prompt_decorators.macos.keyboard import MacKeyboard, focused_field_is_empty
 from prompt_decorators.settings import (
     CMD,
     CONTROL,
@@ -50,7 +48,8 @@ from prompt_decorators.settings import (
     Settings,
     load_settings,
 )
-from prompt_decorators.settings_window import SettingsModel, SettingsWindow
+from prompt_decorators.macos.settings_window import SettingsWindow
+from prompt_decorators.settings_model import SettingsModel
 
 GRANT_TITLE = "Grant Accessibility Permission…"
 
@@ -306,6 +305,16 @@ def show_already_running() -> None:
     app.activateIgnoringOtherApps_(True)
     alert.runModal()
     print("Prompt Decorators is already running; not starting a second copy.", file=sys.stderr)
+
+
+def check(user_dir: Path, path: Path) -> str:
+    """Build the menu and the cheatsheet without showing them (smoke test for packaged builds)."""
+    import quickmachotkey  # noqa: F401  (hotkey bindings; importing registers no hotkey)
+
+    install_edit_menu(NSApplication.sharedApplication())
+    MenuBarApp(user_dir, is_trusted=lambda: True).menu_titles()
+    CheatsheetWindow(CheatsheetModel(path, None))._build()
+    return "menu and cheatsheet built"
 
 
 def run_app(user_dir: Path) -> int:

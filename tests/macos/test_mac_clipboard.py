@@ -2,7 +2,7 @@ import pytest
 from AppKit import NSPasteboard, NSPasteboardItem, NSPasteboardTypeString
 from Foundation import NSData
 
-from prompt_decorators.clipboard_hotkey import MacClipboard
+from prompt_decorators.macos.clipboard import MacClipboard
 
 
 @pytest.fixture

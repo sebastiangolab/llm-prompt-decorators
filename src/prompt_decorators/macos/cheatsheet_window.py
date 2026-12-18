@@ -35,7 +35,7 @@ from AppKit import (
     NSWindowStyleMaskTitled,
 )
 
-from prompt_decorators.cheatsheet_model import CheatsheetModel, Row, TextSink  # noqa: F401
+from prompt_decorators.cheatsheet_model import CheatsheetModel, Row
 
 
 # Autoresizing: the table grows with the window; the buttons stay glued to the bottom.

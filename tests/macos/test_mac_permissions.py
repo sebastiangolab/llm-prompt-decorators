@@ -1,4 +1,4 @@
-from prompt_decorators.permissions import (
+from prompt_decorators.macos.permissions import (
     ACCESSIBILITY_SETTINGS_URL,
     is_trusted,
     open_accessibility_settings,

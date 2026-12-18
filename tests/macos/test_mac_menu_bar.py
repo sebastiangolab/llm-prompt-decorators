@@ -1,7 +1,7 @@
 import pytest
 from AppKit import NSApplication, NSStatusBar
 
-from prompt_decorators.menu_bar import MenuBarApp
+from prompt_decorators.macos.menu_bar import MenuBarApp
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -30,7 +30,7 @@ def test_status_item_uses_template_symbol(tmp_path):
 
 
 def test_register_hotkey_accepts_bound_method():
-    from prompt_decorators.clipboard_hotkey import register_hotkey
+    from prompt_decorators.macos.hotkeys import register_hotkey
 
     class Owner:
         def act(self):
@@ -42,7 +42,7 @@ def test_register_hotkey_accepts_bound_method():
 
 
 def test_edit_menu_gives_text_fields_standard_shortcuts():
-    from prompt_decorators.menu_bar import install_edit_menu
+    from prompt_decorators.macos.menu_bar import install_edit_menu
 
     application = NSApplication.sharedApplication()
     install_edit_menu(application)

@@ -22,7 +22,7 @@ from AppKit import (
     NSShadow,
 )
 
-from prompt_decorators.icons import bubble_path, sparkle_path
+from prompt_decorators.macos.icons import bubble_path, sparkle_path
 
 ROOT = Path(__file__).resolve().parent.parent
 ICNS = ROOT / "packaging" / "AppIcon.icns"

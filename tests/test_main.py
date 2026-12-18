@@ -1,6 +1,21 @@
 import io
+import sys
+from types import SimpleNamespace
 
+from prompt_decorators import main as main_module
 from prompt_decorators.main import main
+
+
+def fake_ui(calls):
+    return SimpleNamespace(
+        run_app=lambda d: calls.append(("run", d)) or 0,
+        show_already_running=lambda: calls.append(("told",)),
+        check=lambda d, p: "fake built",
+    )
+
+
+def use_fake_ui(monkeypatch, calls):
+    monkeypatch.setattr(main_module, "_platform_ui", lambda platform=None: fake_ui(calls))
 
 
 def test_expand_reads_stdin_and_writes_stdout(tmp_path, monkeypatch, capsys):
@@ -18,34 +33,57 @@ def test_broken_user_file_exits_1_with_message(tmp_path, monkeypatch, capsys):
     assert "decorators.json" in capsys.readouterr().err
 
 
-def test_no_arguments_runs_menu_bar_app(tmp_path, monkeypatch):
-    called = []
-    monkeypatch.setattr("prompt_decorators.menu_bar.run_app", lambda d: called.append(d) or 0)
-    assert main([], user_dir=tmp_path) == 0 and called == [tmp_path]
+def test_no_arguments_runs_the_platform_app(tmp_path, monkeypatch):
+    calls = []
+    use_fake_ui(monkeypatch, calls)
+    assert main([], user_dir=tmp_path) == 0
+    assert calls == [("run", tmp_path)]
 
 
-def test_check_builds_app_objects_without_running(tmp_path, capsys):
+def test_unsupported_platform_explains_and_exits_2(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(main_module, "_platform_ui", lambda platform=None: None)
+    assert main([], user_dir=tmp_path) == 2
+    assert capsys.readouterr().err == (
+        "Prompt Decorators runs on macOS and Windows. On other systems use --expand.\n")
+
+
+def test_platform_ui_is_none_on_other_systems():
+    assert main_module._platform_ui("linux") is None
+
+
+def test_check_reports_decorators_and_ui(tmp_path, monkeypatch, capsys):
+    use_fake_ui(monkeypatch, [])
     assert main(["--check"], user_dir=tmp_path) == 0
-    assert "OK: 14 decorators" in capsys.readouterr().out
+    assert capsys.readouterr().out == "OK: 14 decorators, fake built\n"
+
+
+def test_missing_streams_go_to_devnull_and_app_log(tmp_path, monkeypatch):
+    monkeypatch.setattr("sys.stdout", None)
+    monkeypatch.setattr("sys.stderr", None)
+    monkeypatch.setattr("sys.stdin", io.StringIO("!short Q"))
+    assert main(["--expand"], user_dir=tmp_path) == 0
+    assert (tmp_path / "app.log").exists()
+    sys.stdout.close()
+    sys.stderr.close()
 
 
 def test_second_copy_shows_a_message_and_does_not_start(tmp_path, monkeypatch):
     from prompt_decorators.single_instance import acquire_lock
 
-    started, told = [], []
-    monkeypatch.setattr("prompt_decorators.menu_bar.run_app", lambda d: started.append(d) or 0)
-    monkeypatch.setattr("prompt_decorators.menu_bar.show_already_running", lambda: told.append(1))
+    calls = []
+    use_fake_ui(monkeypatch, calls)
     held = acquire_lock(tmp_path)       # the copy that is already running
     try:
         assert main([], user_dir=tmp_path) == 1
     finally:
         held.close()
-    assert started == [] and told == [1]
+    assert calls == [("told",)]
 
 
 def test_expand_and_check_ignore_a_running_app(tmp_path, monkeypatch, capsys):
     from prompt_decorators.single_instance import acquire_lock
 
+    use_fake_ui(monkeypatch, [])
     held = acquire_lock(tmp_path)
     try:
         monkeypatch.setattr("sys.stdin", io.StringIO("!short Q"))
