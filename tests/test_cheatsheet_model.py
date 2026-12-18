@@ -130,3 +130,11 @@ def test_discard_draft_and_reload_drop_it(model):
     model.start_draft()
     model.reload()
     assert len(model.rows) == 14
+
+
+def test_untouched_draft(model):
+    assert not model.is_untouched_draft(0)
+    index = model.start_draft()
+    assert model.is_untouched_draft(index)
+    model.edit(index, "description", "d")
+    assert not model.is_untouched_draft(index)

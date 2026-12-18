@@ -9,18 +9,17 @@ from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QGridLayout,
     QLabel,
-    QMessageBox,
     QPushButton,
     QVBoxLayout,
     QWidget,
 )
 
-from prompt_decorators.keymaps import MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, WINDOWS, Keymap
+from prompt_decorators.keymaps import MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN
+from prompt_decorators.qt.common import ERROR_STYLE, bring_to_front, confirm_destructive
 from prompt_decorators.settings import Shortcut, shortcut_from_virtual_key
 from prompt_decorators.settings_model import SettingsModel
 
 ACTIONS = (("expand", "Expand tags:"), ("cheatsheet", "Show cheatsheet:"))
-_ERROR_STYLE = "color: #c62828;"
 _MODIFIER_KEYS = (Qt.Key.Key_Control, Qt.Key.Key_Shift, Qt.Key.Key_Alt, Qt.Key.Key_Meta,
                   Qt.Key.Key_AltGr)
 _MASKS = ((Qt.KeyboardModifier.ControlModifier, MOD_CONTROL), (Qt.KeyboardModifier.AltModifier, MOD_ALT),
@@ -33,16 +32,11 @@ def qt_modifiers_to_mask(mods: Qt.KeyboardModifier) -> int:
 
 
 def _confirm_restore() -> bool:
-    box = QMessageBox(QMessageBox.Icon.Warning, "Prompt Decorators",
-                      "Restore the default decorators?")
-    box.setInformativeText(
+    return confirm_destructive(
+        "Restore the default decorators?",
         "All your decorators will be replaced with the built-in set, including any you "
-        "added or edited. A backup of the current file is saved next to it first.")
-    restore = box.addButton("Restore Defaults", QMessageBox.ButtonRole.DestructiveRole)
-    cancel = box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
-    box.setDefaultButton(cancel)
-    box.exec()
-    return box.clickedButton() is restore
+        "added or edited. A backup of the current file is saved next to it first.",
+        "Restore Defaults")
 
 
 class _Window(QWidget):
@@ -55,7 +49,7 @@ class _Window(QWidget):
     def event(self, event):
         # Tab would otherwise move the focus before keyPressEvent sees it.
         if event.type() == QEvent.Type.KeyPress and self._owner.recording is not None:
-            self._owner._key_pressed(event)
+            self._owner.record_key(event)
             return True
         return super().event(event)
 
@@ -73,12 +67,10 @@ class SettingsWindow:
 
     def __init__(self, model: SettingsModel, *, pause: Callable[[], None] = lambda: None,
                  resume: Callable[[], None] = lambda: None,
-                 confirm_restore: Callable[[], bool] = _confirm_restore,
-                 keymap: Keymap = WINDOWS) -> None:
+                 confirm_restore: Callable[[], bool] = _confirm_restore) -> None:
         self.model = model
         self.window: QWidget | None = None
         self.recording: str | None = None
-        self.keymap = keymap
         self._pause, self._resume = pause, resume
         self._confirm_restore = confirm_restore
 
@@ -89,9 +81,7 @@ class SettingsWindow:
             self._build()
         self._refresh()
         self._set_status(self.model.error or "", is_error=self.model.error is not None)
-        self.window.show()
-        self.window.raise_()
-        self.window.activateWindow()
+        bring_to_front(self.window)
 
     def start_recording(self, action: str) -> None:
         self.cancel_recording()
@@ -117,7 +107,8 @@ class SettingsWindow:
             self._set_status("")
         else:
             note = self.model.last_warning
-            self._set_status(f"Saved: {shortcut.display(self.keymap)}" + (f" {note}" if note else ""))
+            saved = f"Saved: {shortcut.display(self.model.keymap)}"
+            self._set_status(f"{saved} {note}" if note else saved)
 
     def cancel_recording(self) -> None:
         self.finish_recording(None)
@@ -184,7 +175,8 @@ class SettingsWindow:
 
     # --- recording ----------------------------------------------------------
 
-    def _key_pressed(self, event) -> None:
+    def record_key(self, event) -> None:
+        """A key press while recording: a modifier keeps waiting, Esc cancels, others finish."""
         if event.key() in _MODIFIER_KEYS:
             return                                   # wait for the actual key
         mods = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
@@ -198,8 +190,8 @@ class SettingsWindow:
 
     def _refresh(self) -> None:
         for action, _ in ACTIONS:
-            self.buttons[action].setText(getattr(self.model.settings, action).display(self.keymap))
+            self.buttons[action].setText(getattr(self.model.settings, action).display(self.model.keymap))
 
     def _set_status(self, text: str, *, is_error: bool = False) -> None:
         self.status_label.setText(text)
-        self.status_label.setStyleSheet(_ERROR_STYLE if is_error else "")
+        self.status_label.setStyleSheet(ERROR_STYLE if is_error else "")

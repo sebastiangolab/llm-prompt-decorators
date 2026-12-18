@@ -14,7 +14,6 @@ from AppKit import (
     NSBezelBorder,
     NSButton,
     NSColor,
-    NSFont,
     NSLineBreakByTruncatingTail,
     NSMakeRect,
     NSMenu,
@@ -35,7 +34,7 @@ from AppKit import (
     NSWindowStyleMaskTitled,
 )
 
-from prompt_decorators.cheatsheet_model import CheatsheetModel, Row
+from prompt_decorators.cheatsheet_model import CheatsheetModel
 
 
 # Autoresizing: the table grows with the window; the buttons stay glued to the bottom.
@@ -180,7 +179,7 @@ class CheatsheetWindow:
         row = self.table.editedRow()
         self.table.abortEditing()
         self.window.makeFirstResponder_(self.table)
-        if row >= 0 and self.model.is_draft(row) and self.model.rows[row] == Row("", "", ""):
+        if row >= 0 and self.model.is_untouched_draft(row):
             self.model.discard_draft()
             self._refresh()
             if self.model.rows:
@@ -189,10 +188,8 @@ class CheatsheetWindow:
 
     def selection_changed(self) -> None:
         """Drop an untouched new row once the user moves away from it."""
-        rows = self.model.rows
-        last = len(rows) - 1
-        if (self.model.is_draft(last) and self.table.selectedRow() != last
-                and rows[last] == Row("", "", "")):
+        last = len(self.model.rows) - 1
+        if self.model.is_untouched_draft(last) and self.table.selectedRow() != last:
             self.model.discard_draft()
             self._refresh()
             self._set_status(_HINT)

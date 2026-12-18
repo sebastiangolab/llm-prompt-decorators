@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QMenu,
-    QMessageBox,
     QPushButton,
     QStyledItemDelegate,
     QTableView,
@@ -21,23 +20,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from prompt_decorators.cheatsheet_model import CheatsheetModel, Row
+from prompt_decorators.cheatsheet_model import CheatsheetModel
+from prompt_decorators.qt.common import ERROR_STYLE, bring_to_front, confirm_destructive
 
 _COLUMNS = (("tag", "Tag", 110), ("description", "Description", 200), ("instruction", "Instruction", 360))
 _HINT = "Double-click a cell or press F2 to edit it. Ctrl+C copies the selected tag, Delete removes it."
 _DRAFT_HINT = "Fill in the tag name and instruction; the new tag is saved once both are set."
-_ERROR_STYLE = "color: #c62828;"
 _EDITABLE = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsEditable
 
 
-def _confirm_with_dialog(question: str) -> bool:
-    box = QMessageBox(QMessageBox.Icon.Warning, "Prompt Decorators", question)
-    box.setInformativeText("This cannot be undone.")
-    delete = box.addButton("Delete", QMessageBox.ButtonRole.DestructiveRole)
-    cancel = box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
-    box.setDefaultButton(cancel)
-    box.exec()
-    return box.clickedButton() is delete
+def _confirm_delete(question: str) -> bool:
+    return confirm_destructive(question, "This cannot be undone.", "Delete")
 
 
 class _Rows(QAbstractTableModel):
@@ -107,7 +100,7 @@ class CheatsheetWindow:
     """One reusable window showing a `CheatsheetModel`."""
 
     def __init__(self, model: CheatsheetModel, *,
-                 confirm: Callable[[str], bool] = _confirm_with_dialog) -> None:
+                 confirm: Callable[[str], bool] = _confirm_delete) -> None:
         self.model = model
         self.window: QWidget | None = None
         self._confirm = confirm
@@ -126,9 +119,7 @@ class CheatsheetWindow:
             self._select(0)
         if not self._showing_error:
             self._set_status(_HINT)
-        self.window.show()
-        self.window.raise_()
-        self.window.activateWindow()
+        bring_to_front(self.window)
 
     def add_tag(self) -> None:
         index = self.model.start_draft()
@@ -160,7 +151,7 @@ class CheatsheetWindow:
             if editor is not None:   # still open (called directly, not from Esc)
                 self.table.closeEditor(editor, QAbstractItemDelegate.EndEditHint.NoHint)
         self.table.setFocus()
-        if row >= 0 and self.model.is_draft(row) and self.model.rows[row] == Row("", "", ""):
+        if row >= 0 and self.model.is_untouched_draft(row):
             self.model.discard_draft()
             self._refresh()
             if self.model.rows:
@@ -171,10 +162,8 @@ class CheatsheetWindow:
         """Drop an untouched new row once the user moves away from it."""
         if self._refreshing:
             return
-        rows = self.model.rows
-        last = len(rows) - 1
-        if (self.model.is_draft(last) and self._selected_row() != last
-                and rows[last] == Row("", "", "")):
+        last = len(self.model.rows) - 1
+        if self.model.is_untouched_draft(last) and self._selected_row() != last:
             selected = self._selected_row()
             self.model.discard_draft()
             self._refresh()
@@ -276,6 +265,10 @@ class CheatsheetWindow:
 
     # --- state --------------------------------------------------------------
 
+    def editing_started(self, row: int) -> None:
+        """The delegate opened an editor on `row` (Esc may later drop an untouched new row)."""
+        self._edited_row = row
+
     def _editor_closed(self, editor, hint) -> None:
         if hint == QAbstractItemDelegate.EndEditHint.RevertModelCache:
             self.cancel_editing()
@@ -309,7 +302,7 @@ class CheatsheetWindow:
     def _set_status(self, text: str, *, is_error: bool = False) -> None:
         self._showing_error = is_error
         self.status_label.setText(text)
-        self.status_label.setStyleSheet(_ERROR_STYLE if is_error else "")
+        self.status_label.setStyleSheet(ERROR_STYLE if is_error else "")
 
 
 class _Delegate(QStyledItemDelegate):
@@ -320,5 +313,5 @@ class _Delegate(QStyledItemDelegate):
         self._owner = owner
 
     def createEditor(self, parent, option, index):   # noqa: N802
-        self._owner._edited_row = index.row()
+        self._owner.editing_started(index.row())
         return super().createEditor(parent, option, index)

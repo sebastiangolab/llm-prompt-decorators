@@ -71,6 +71,10 @@ class CheatsheetModel:
     def is_draft(self, index: int) -> bool:
         return self._draft is not None and index == len(self.rows) - 1
 
+    def is_untouched_draft(self, index: int) -> bool:
+        """The new row is still completely empty (it disappears once the user leaves it)."""
+        return self.is_draft(index) and self.rows[index] == Row("", "", "")
+
     def start_draft(self) -> int:
         """Append an empty row to fill in (or reuse the open one); return its index."""
         if self._draft is None:

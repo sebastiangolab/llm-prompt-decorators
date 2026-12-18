@@ -33,7 +33,7 @@ def win(tmp_path):
                           apply=apply, on_restored=lambda: calls.append("restored"), keymap=WINDOWS)
     answer = {"yes": True}
     w = SettingsWindow(model, pause=lambda: calls.append("pause"), resume=lambda: calls.append("resume"),
-                       confirm_restore=lambda: answer["yes"], keymap=WINDOWS)
+                       confirm_restore=lambda: answer["yes"])
     w.calls, w.answer = calls, answer
     yield w
     w.cancel_recording()
@@ -166,3 +166,10 @@ def test_qt_modifiers_to_mask():
     meta = Qt.KeyboardModifier.MetaModifier
     assert qt_modifiers_to_mask(CTRL | ALT | SHIFT | meta) == MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_WIN
     assert qt_modifiers_to_mask(Qt.KeyboardModifier.NoModifier) == 0
+
+
+def test_show_brings_back_a_minimized_window(win):
+    win.show()
+    win.window.showMinimized()
+    win.show()
+    assert not win.window.isMinimized()

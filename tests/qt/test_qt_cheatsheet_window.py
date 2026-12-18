@@ -275,3 +275,10 @@ def test_esc_on_a_new_empty_row_removes_it(win):
     editor = win.table.indexWidget(win.table.model().index(14, TAG))
     QTest.keyClick(editor, Qt.Key.Key_Escape)
     assert _rows(win) == 14
+
+
+def test_show_brings_back_a_minimized_window(win):
+    win.show()
+    win.window.showMinimized()
+    win.show()
+    assert not win.window.isMinimized()
