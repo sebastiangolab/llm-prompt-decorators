@@ -12,7 +12,9 @@ a = Analysis(
     # config.py finds the defaults next to itself: keep the package layout.
     datas=[(str(SRC / "prompt_decorators" / "assets"), "prompt_decorators/assets")],
     hiddenimports=["quickmachotkey._MinimalHIToolbox"],
-    excludes=["tkinter", "pytest"],
+    # main() imports the Windows app inside an `if`; PyInstaller would still bundle Qt.
+    excludes=["tkinter", "pytest", "PySide6", "shiboken6",
+              "prompt_decorators.qt", "prompt_decorators.windows"],
 )
 pyz = PYZ(a.pure)
 exe = EXE(

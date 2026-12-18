@@ -1,6 +1,6 @@
 # Prompt Decorators (macOS)
 
-[![Build](https://github.com/sebastiangolab/llm-prompt-decorators/actions/workflows/build-mac.yml/badge.svg)](https://github.com/sebastiangolab/llm-prompt-decorators/actions/workflows/build-mac.yml)
+[![Build](https://github.com/sebastiangolab/llm-prompt-decorators/actions/workflows/build.yml/badge.svg)](https://github.com/sebastiangolab/llm-prompt-decorators/actions/workflows/build.yml)
 [![Latest release](https://img.shields.io/github/v/release/sebastiangolab/llm-prompt-decorators)](https://github.com/sebastiangolab/llm-prompt-decorators/releases/latest)
 ![Platform: macOS 12+](https://img.shields.io/badge/platform-macOS%2012%2B-lightgrey)
 ![Python 3.13](https://img.shields.io/badge/python-3.13-blue)
