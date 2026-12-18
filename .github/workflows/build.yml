@@ -105,6 +105,13 @@ jobs:
           fi
           exit $status
 
+      - name: Run from source (temporary, replaced by the exe smoke test)
+        shell: bash
+        run: |
+          out=$(uv run prompt-decorators --check 2>&1) || true
+          echo "::notice title=check::$out"
+          test "$out" = "OK: 14 decorators, tray menu and cheatsheet built"
+
   release:
     name: Publish GitHub Release
     needs: [build-macos, build-windows]
