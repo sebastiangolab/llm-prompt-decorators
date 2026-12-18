@@ -6,13 +6,14 @@ with fakes on any system.
 
 from __future__ import annotations
 
+import importlib
 import subprocess
 import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtGui import QAction, QGuiApplication, QIcon
+from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QStyle, QSystemTrayIcon
 
 from prompt_decorators.cheatsheet_model import CheatsheetModel
@@ -264,8 +265,8 @@ def show_already_running() -> None:
 
 def check(user_dir: Path, path: Path) -> str:
     """Build the tray menu and the cheatsheet without showing them (smoke test for packaged builds)."""
-    from prompt_decorators.windows import clipboard, foreground, hotkeys, keyboard  # noqa: F401
-
+    for name in ("win32", "message_window", "hotkeys", "clipboard", "keyboard", "foreground"):
+        importlib.import_module(f"prompt_decorators.windows.{name}")   # all bundled?
     QApplication.instance() or QApplication(sys.argv[:1])
     TrayApp(user_dir, register=lambda *a, **k: _NoRegistration()).menu_titles()
     CheatsheetWindow(CheatsheetModel(path, _QtTextSink()))._build()
